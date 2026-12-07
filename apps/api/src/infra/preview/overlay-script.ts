@@ -8,7 +8,8 @@
 //   { source: 'auditoria-rf', type: 'show', all: boolean } → todas as caixas ou só a escolhida
 // Enviadas (ao sistema), com source 'auditoria-rf-preview':
 //   { type: 'ready' }
-//   { type: 'resolved', results: [{ id, status: 'found' | 'hidden' | 'page' | 'missing' }] }
+//   { type: 'resolved', results: [{ id, status: 'found' | 'tiny' | 'hidden' | 'page' | 'missing' }] }
+//   ('tiny': achado, mas com poucos pixels na tela, como um link vazio; a caixa é desenhada maior)
 //   { type: 'select', id }                                 → clique numa caixa
 //
 // JS puro, como texto: vai para dentro de um <script> do documento salvo. Não é uma função TS
@@ -70,6 +71,7 @@ export const OVERLAY_SCRIPT = String.raw`(function overlay() {
     }
     const rect = element.getBoundingClientRect();
     if (rect.width === 0 && rect.height === 0) return { status: 'hidden', element };
+    if (rect.width < 6 || rect.height < 6) return { status: 'tiny', element };
     return { status: 'found', element };
   }
 
@@ -82,10 +84,13 @@ export const OVERLAY_SCRIPT = String.raw`(function overlay() {
     for (const marker of markers) {
       const rect = marker.element.getBoundingClientRect();
       const style = marker.box.style;
-      style.left = rect.left - 2 + 'px';
-      style.top = rect.top - 2 + 'px';
-      style.width = Math.max(rect.width, 4) + 4 + 'px';
-      style.height = Math.max(rect.height, 4) + 4 + 'px';
+      // Elemento de poucos pixels (link vazio): a caixa fica com no mínimo 12 px, centrada nele.
+      const width = Math.max(rect.width, 12) + 4;
+      const height = Math.max(rect.height, 12) + 4;
+      style.left = rect.left + rect.width / 2 - width / 2 + 'px';
+      style.top = rect.top + rect.height / 2 - height / 2 + 'px';
+      style.width = width + 'px';
+      style.height = height + 'px';
       marker.box.classList.toggle('selected', marker.id === selected);
       marker.box.classList.toggle('dim', !showAll && marker.id !== selected);
     }
@@ -97,7 +102,7 @@ export const OVERLAY_SCRIPT = String.raw`(function overlay() {
     markers = [];
     const results = items.map((item) => {
       const { status, element } = resolve(item.selector);
-      if (status === 'found' && element) {
+      if ((status === 'found' || status === 'tiny') && element) {
         const severity = item.severity === 'critical' ? 'critical' : 'moderate';
         const box = document.createElement('div');
         box.className = 'box ' + severity;
