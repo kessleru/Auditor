@@ -29,7 +29,12 @@ function ProblemCard({
       principle={problem.principle}
       description={problem.description}
       pageUrl={problem.example.pageUrl}
-      preview={<FindingPreview example={problem.example} />}
+      preview={
+        <FindingPreview
+          example={problem.example}
+          viewHref={`/inspecao/${collectionId}/${institutionId}/paginas?achado=${problem.findingId}`}
+        />
+      }
       snippet={problem.example.htmlSnippet}
       template={problem.template}
       meta={
