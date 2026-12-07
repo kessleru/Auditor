@@ -386,6 +386,57 @@ describe('revisão de rotas (1.2)', () => {
     await waitFor(() => expect(started).toBe(1));
   });
 
+  it('confirma de uma vez as sugestões de relevância alta, sem concorrente, depois de mostrar a lista', async () => {
+    const patched: unknown[] = [];
+    const strongRoutes = [
+      route(10, '/ingresso', { functionKey: 'admission', relevance: 90 }),
+      route(11, '/biblioteca', { functionKey: 'library', relevance: 80 }),
+      // Duas candidatas altas para Contato: fica para a revisão uma a uma.
+      route(12, '/contato', { functionKey: 'contact', relevance: 75 }),
+      route(13, '/fale-conosco', { functionKey: 'contact', relevance: 72 }),
+      // Relevância média: também fica.
+      route(14, '/cursos', { functionKey: 'courses', relevance: 50 }),
+    ];
+    stubApi(auditor, {
+      routes: {
+        ...publicRoutes,
+        ...draftRoutes({
+          institutionIds: [1],
+          functions: ['admission', 'library', 'contact', 'courses'],
+          institutionId: 1,
+        }),
+        'GET /institutions': { institutions: [inst(1, 'IFTM')] },
+        'GET /institutions/1/routes': { routes: strongRoutes, absences: [] },
+        'GET /institutions/1/discovery': idleDiscovery,
+        'PATCH /routes/10': (init: RequestInit | undefined) => {
+          patched.push(JSON.parse(String(init?.body)));
+          return Response.json({ route: { ...strongRoutes[0], status: 'confirmed' } });
+        },
+        'PATCH /routes/11': (init: RequestInit | undefined) => {
+          patched.push(JSON.parse(String(init?.body)));
+          return Response.json({ route: { ...strongRoutes[1], status: 'confirmed' } });
+        },
+      },
+    });
+    const { container } = renderRoute('/auditorias/nova/rotas/1');
+    await userEvent.click(await screen.findByRole('button', { name: 'Revisar e confirmar as 2' }));
+    await waitFor(() => expect(document.activeElement?.tagName).toBe('P'));
+    expect(document.activeElement?.textContent).toContain('Confirmar estas 2 páginas?');
+    const batch = within(document.activeElement!.parentElement!);
+    expect(batch.getAllByRole('link').map((l) => l.textContent)).toEqual([
+      'iftm.edu.br/ingresso',
+      'iftm.edu.br/biblioteca',
+    ]);
+    await expectNoAxeViolations(container);
+    await userEvent.click(screen.getByRole('button', { name: 'Sim, confirmar 2' }));
+    await waitFor(() =>
+      expect(patched).toEqual([
+        { status: 'confirmed', functionKey: 'admission', replaceConfirmed: true },
+        { status: 'confirmed', functionKey: 'library', replaceConfirmed: true },
+      ]),
+    );
+  });
+
   it('não anuncia a última descoberta só por abrir a página', async () => {
     stubApi(auditor, {
       routes: {

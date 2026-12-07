@@ -28,6 +28,7 @@ import {
   useRoutes,
   useStartDiscovery,
 } from './api';
+import { ConfirmStrongSuggestions } from './ConfirmStrongSuggestions';
 import { DiscoveredRoutes } from './DiscoveredRoutes';
 import { progressText, retryText } from './draftParts';
 import { FunctionReviewItem } from './FunctionReviewItem';
@@ -340,6 +341,12 @@ export function RouteReviewPage() {
                 </Button>
               </div>
 
+              <ConfirmStrongSuggestions
+                institutionId={institutionId}
+                routes={list}
+                functions={toReview}
+                onDone={focusProgress}
+              />
               <FunctionGroup title="Para revisar" functions={toReview}>
                 {item}
               </FunctionGroup>
