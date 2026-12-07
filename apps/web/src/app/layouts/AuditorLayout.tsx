@@ -17,6 +17,7 @@ import { Logo, NavItem, SkipLink, SlidingNavIndicator } from '../../components/u
 import { RequireAuditor } from '../../features/auth/RequireAuditor';
 import { useAuditor, useLogout } from '../../features/auth/useAuditor';
 import { useFocusTrap } from '../useFocusTrap';
+import { APP_VERSION } from '../../version';
 
 const groups = [
   {
@@ -114,6 +115,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
           Sair
         </button>
       </div>
+      <p className="-mt-3 px-1 text-label text-text-muted">Versão {APP_VERSION}</p>
     </div>
   );
 }

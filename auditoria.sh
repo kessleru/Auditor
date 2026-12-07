@@ -32,7 +32,12 @@ info() { printf '%s==>%s %s\n' "$VERDE" "$FIM" "$*"; }
 aviso() { printf '%s!!%s %s\n' "$AMARELO" "$FIM" "$*" >&2; }
 erro() { printf '%sErro:%s %s\n' "$VERMELHO" "$FIM" "$*" >&2; exit 1; }
 
-dc() { docker compose -f "$COMPOSE_FILE" "$@"; }
+dc() {
+  # Versão do código na hora do build, para o rodapé da plataforma.
+  AUDITORIA_VERSAO="$(git -C "$RAIZ" log -1 --format='%h de %cd' --date=format:'%d/%m/%Y' 2>/dev/null || true)"
+  export AUDITORIA_VERSAO
+  docker compose -f "$COMPOSE_FILE" "$@"
+}
 
 checar_docker() {
   command -v docker >/dev/null 2>&1 || erro "Docker não instalado. No Linux Mint:

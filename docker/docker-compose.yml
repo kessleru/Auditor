@@ -40,6 +40,8 @@ services:
     build:
       context: ..
       dockerfile: docker/web.Dockerfile
+      args:
+        APP_VERSION: ${AUDITORIA_VERSAO:-}
     image: auditoria-rf-web:local
     ports:
       # Só no próprio computador; troque por '${AUDITORIA_PORTA:-8080}:80' para abrir na rede.
