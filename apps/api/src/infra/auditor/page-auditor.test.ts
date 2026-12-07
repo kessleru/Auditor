@@ -217,6 +217,8 @@ describe('createPlaywrightAuditor', { timeout: 60_000 }, () => {
       error: null,
     });
     expect(outcome.highContrast?.passes).toBeGreaterThan(0);
+    // A página já no modo alto contraste vai para o visualizador.
+    expect(outcome.highContrast?.html).toContain('<body class="contraste">');
     // A avaliação principal é a da página como ela abre.
     expect(outcome.results.violations.map((v) => v.id)).toContain('color-contrast');
   });

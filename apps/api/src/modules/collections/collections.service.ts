@@ -308,10 +308,20 @@ export function createCollectionsService({
             evaluatedAt: now(),
             loadTimeMs: outcome.loadTimeMs,
             loadState: outcome.loadState ?? null,
-            highContrastJson: outcome.highContrast ? JSON.stringify(outcome.highContrast) : null,
+            highContrastJson: outcome.highContrast
+              ? JSON.stringify({ ...outcome.highContrast, html: undefined })
+              : null,
           });
           return repo.insertFindings(page.id, drafts);
         });
+        // A página no modo alto contraste é complemento: se o disco falhar, fica só o resumo.
+        if (outcome.highContrast?.html) {
+          try {
+            await storage.saveHighContrast(page.collectionId, page.id, outcome.highContrast.html);
+          } catch (err) {
+            logger.warn({ err, pageId: page.id }, 'falha ao gravar a página em alto contraste');
+          }
+        }
         // Fotos são complemento (ADR 0014): se o disco falhar aqui, o achado fica só com o código.
         for (const shot of outcome.screenshots) {
           const finding = inserted.find(

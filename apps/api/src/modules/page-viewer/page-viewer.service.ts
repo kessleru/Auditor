@@ -23,6 +23,9 @@ import type { PageViewerRepository } from './page-viewer.repository.js';
 /** Documento da página salva com as marcações, servido por `GET /pages/:id/preview`. */
 export const previewUrlOf = (pageId: number) => `/api/v1/pages/${pageId}/preview`;
 
+export const highContrastPreviewUrlOf = (pageId: number) =>
+  `/api/v1/pages/${pageId}/preview?modo=alto-contraste`;
+
 export const passesUrlOf = (pageId: number) => `/api/v1/pages/${pageId}/passes`;
 
 const MAX_PASS_NODES = 50;
@@ -51,6 +54,19 @@ export function createPageViewerService(
   storage: SnapshotStorage,
 ) {
   const finalUrls = new Map<number, string>();
+
+  /** Liga o resumo do alto contraste à página salva nesse modo, se ela estiver no disco. */
+  const withPreview = (
+    page: { id: number; snapshotPath: string | null },
+    result: HighContrast | null,
+  ): HighContrast | null =>
+    result && {
+      ...result,
+      previewUrl:
+        page.snapshotPath && storage.exists(storage.highContrastPathFor(page.snapshotPath))
+          ? highContrastPreviewUrlOf(page.id)
+          : null,
+    };
 
   const publicCollectionOf = (institutionId: number) =>
     reports.finishedCollectionsOf(institutionId).at(-1) ?? null;
@@ -120,7 +136,8 @@ export function createPageViewerService(
             error: page.error,
             previewUrl: evaluatedPage ? previewUrlOf(page.id) : null,
             markers,
-            highContrast: scope === 'all' ? parseHighContrast(page.highContrastJson) : null,
+            highContrast:
+              scope === 'all' ? withPreview(page, parseHighContrast(page.highContrastJson)) : null,
             passesUrl: evaluatedPage ? passesUrlOf(page.id) : null,
           };
         }),
@@ -196,7 +213,10 @@ export function createPageViewerService(
      * A página salva com o script de marcações. Sem sessão, só páginas da coleta pública da
      * instituição; o resto responde 404, como se não existisse.
      */
-    async preview(pageId: number, { auditor }: { auditor: boolean }): Promise<PreviewDocument> {
+    async preview(
+      pageId: number,
+      { auditor, highContrast = false }: { auditor: boolean; highContrast?: boolean },
+    ): Promise<PreviewDocument> {
       const page = repo.findPage(pageId);
       if (!page || page.status !== 'done' || !page.snapshotPath) {
         throw new NotFoundError('Página não encontrada.');
@@ -204,10 +224,14 @@ export function createPageViewerService(
       if (!auditor && publicCollectionOf(page.institutionId)?.id !== page.collectionId) {
         throw new NotFoundError('Página não encontrada.');
       }
+      // O modo alto contraste é só para o auditor, como o resumo dele (ADR 0022).
+      if (highContrast && !auditor) throw new NotFoundError('Página não encontrada.');
       const snapshotPath = page.snapshotPath;
       let html: string;
       try {
-        html = await storage.read(snapshotPath);
+        html = await storage.read(
+          highContrast ? storage.highContrastPathFor(snapshotPath) : snapshotPath,
+        );
       } catch {
         throw new NotFoundError('O arquivo desta página não está mais no disco.');
       }

@@ -16,7 +16,10 @@ export function createPageViewerController(
 
   const preview: RequestHandler = async (req, res) => {
     const auditor = isAuditor(req);
-    const { html, csp } = await service.preview(parseId(req.params.id), { auditor });
+    const { html, csp } = await service.preview(parseId(req.params.id), {
+      auditor,
+      highContrast: req.query.modo === 'alto-contraste',
+    });
     res
       .type('html')
       // Substitui a CSP do helmet: esta vale só para a página salva (ver preview-document.ts).

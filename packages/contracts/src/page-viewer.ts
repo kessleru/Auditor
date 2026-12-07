@@ -50,6 +50,8 @@ export const highContrastSchema = z.object({
   detection: z.enum(['name', 'hidden', 'attribute']).optional(),
   /** O modo usa filtro CSS (ex.: `invert`), que o axe não considera ao calcular contraste. */
   usesFilter: z.boolean().optional(),
+  /** A página salva já no modo alto contraste (`null`: coleta anterior ou não gravada). */
+  previewUrl: z.string().nullable().optional(),
 });
 export type HighContrast = z.infer<typeof highContrastSchema>;
 

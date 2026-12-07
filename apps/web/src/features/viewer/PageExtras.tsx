@@ -246,3 +246,119 @@ export function HighContrastNote({ result }: { result: HighContrast | null }) {
     </section>
   );
 }
+
+/**
+ * Para link ou botão sem nome acessível, diz por que, lendo o código salvo: a pessoa vê "Mais
+ * notícias" na tela, mas o texto pode estar numa imagem sem `alt`, escondido do leitor de tela
+ * (`aria-hidden`) ou só no CSS. `null` quando não é o caso ou não dá para saber pelo código.
+ */
+export function explainMissingName(ruleId: string, html: string): string | null {
+  if (ruleId !== 'link-name' && ruleId !== 'button-name') return null;
+  const el = new DOMParser().parseFromString(html, 'text/html').body.firstElementChild;
+  if (!el) return null;
+  const what = ruleId === 'link-name' ? 'O link' : 'O botão';
+  const imgs = [...el.querySelectorAll('img')];
+  const noAlt = imgs.filter((img) => !(img.getAttribute('alt') ?? '').trim());
+  const hiddenText = [...el.querySelectorAll('[aria-hidden="true"]')]
+    .map((n) => (n.textContent ?? '').trim())
+    .filter(Boolean);
+  const visibleText = (el.textContent ?? '').trim();
+  if (noAlt.length > 0 && !visibleText) {
+    return `${what} é só uma imagem sem texto alternativo (alt vazio ou ausente). Quem enxerga lê o que está desenhado na imagem; o leitor de tela anuncia só "link", sem dizer para onde vai. É erro real: a correção é um alt descrevendo o destino.`;
+  }
+  if (
+    hiddenText.length > 0 &&
+    hiddenText.join('').replace(/\s+/g, '') === visibleText.replace(/\s+/g, '')
+  ) {
+    return `${what} tem o texto "${hiddenText.join(' ').slice(0, 60)}", mas ele está com aria-hidden="true", ou seja, escondido do leitor de tela. Na tela aparece; para quem usa leitor, o nome fica vazio.`;
+  }
+  if (el.querySelector('svg, i, span[class*="icon"], span[class*="fa-"]') && !visibleText) {
+    return `${what} tem só um ícone (svg ou fonte de ícones), sem texto, aria-label nem title. Na tela o ícone se entende; o leitor de tela não tem o que anunciar.`;
+  }
+  if (!visibleText && imgs.length === 0) {
+    return `${what} não tem conteúdo no código. Se na tela aparece um texto, ele vem do CSS (::before/::after ou imagem de fundo), que não entra no nome acessível. Também pode ser um link vazio sobreposto a um card (padrão "card clicável"), que o teclado e o leitor de tela alcançam sem nome.`;
+  }
+  return null;
+}
+
+/** Lista dos elementos que continuam reprovados em contraste no modo alto contraste. */
+export function ContrastFailures({
+  headingId,
+  Heading,
+  failing,
+  total,
+  statuses,
+  selected,
+  onSelect,
+}: {
+  headingId: string;
+  Heading: 'h2' | 'h3';
+  failing: HighContrast['failing'];
+  total: number;
+  statuses: Record<number, string>;
+  selected: number | null;
+  onSelect: (id: number) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <Heading id={headingId} className="text-section text-text">
+        Ainda reprovados no alto contraste ({total})
+      </Heading>
+      <p className="text-label text-text-muted">
+        Só a regra de contraste, medida depois de acionar o modo. Fica à parte: não entra na
+        conformidade nem na validação.
+        {total > failing.length ? ` Mostrando os primeiros ${failing.length}.` : ''}
+      </p>
+      {failing.length === 0 ? (
+        <p className="text-body text-text">Nenhum elemento reprovado em contraste neste modo.</p>
+      ) : (
+        <ol className="flex flex-col gap-1">
+          {failing.map((f, i) => {
+            const id = i + 1;
+            const located = statuses[id];
+            const unmarked = located !== undefined && located !== 'found' && located !== 'tiny';
+            return (
+              <li key={f.selector + i}>
+                <button
+                  type="button"
+                  aria-current={selected === id ? 'true' : undefined}
+                  aria-label={`${id}. ${elementLabel(f.html)}${unmarked ? ', sem marcação' : ''}`}
+                  onClick={() => onSelect(id)}
+                  className={cn(
+                    'flex w-full items-start gap-2 rounded-md border px-2 py-1.5 text-left',
+                    selected === id
+                      ? 'border-accent bg-accent-soft'
+                      : 'border-transparent hover:bg-muted',
+                  )}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-sm bg-critical text-badge font-semibold text-white"
+                  >
+                    {id}
+                  </span>
+                  <span className="flex min-w-0 flex-col">
+                    <span className="font-mono text-code break-all text-text">
+                      {elementLabel(f.html)}
+                    </span>
+                    {unmarked ? (
+                      <span className="text-label text-text-muted">sem marcação</span>
+                    ) : null}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </div>
+  );
+}
+
+function elementLabel(html: string): string {
+  const el = new DOMParser().parseFromString(html, 'text/html').body.firstElementChild;
+  if (!el) return html.slice(0, 50);
+  const text = (el.textContent ?? '').replace(/\s+/g, ' ').trim();
+  const tag = el.tagName.toLowerCase();
+  return text ? `<${tag}> ${text.length > 50 ? `${text.slice(0, 50)}…` : text}` : `<${tag}>`;
+}
