@@ -3,6 +3,7 @@ import {
   type PageViewerMarker,
   type PagePass,
   type PageViewerPage,
+  type ScreenReaderItem,
   pageFunctionLabels,
 } from '@auditoria-rf/contracts';
 import {
@@ -33,6 +34,8 @@ import {
   HighContrastNote,
   PassesPanel,
 } from './PageExtras';
+import { ScreenReaderPanel, ScreenReaderSays, ScreenReaderSection } from './ScreenReader';
+import { usePageScreenReader } from './api';
 
 // Visualizador de páginas (ADR 0018): a página salva na coleta num quadro isolado, com caixas
 // sobre os elementos reprovados; tudo o que se lê fica no painel ao lado, que é a forma acessível
@@ -244,6 +247,8 @@ function PageBody({
   // Versão mostrada: a padrão (a avaliada) ou a do modo alto contraste do portal (ADR 0022).
   const highContrast = page.highContrast;
   const [mode, setMode] = useState<'default' | 'contrast'>('default');
+  const [readerSelector, setReaderSelector] = useState<string | null>(null);
+  const reading = usePageScreenReader(page.screenReaderUrl);
   const contrastMode = mode === 'contrast' && !!highContrast?.previewUrl;
   const [contrastSelected, setContrastSelected] = useState<number | null>(null);
   const [contrastStatuses, setContrastStatuses] = useState<Record<number, LocateStatus>>({});
@@ -382,6 +387,7 @@ function PageBody({
             viewer={viewer}
             page={page}
             previewUrl={contrastMode ? highContrast!.previewUrl! : page.previewUrl}
+            focusSelector={contrastMode ? null : readerSelector}
             onResolved={contrastMode ? setContrastStatuses : setStatuses}
             onFrameSelect={(id) => {
               if (contrastMode) {
@@ -440,6 +446,7 @@ function PageBody({
                   if (next) select(next);
                 }}
                 actions={renderActions?.(selected)}
+                said={reading.data?.bySelector[selected.selector]}
               />
             ) : markers.length > 0 ? (
               <p className="rounded-md bg-muted p-3 text-body text-text">
@@ -561,6 +568,16 @@ function PageBody({
               </div>
             )}
             <HighContrastNote result={page.highContrast} />
+            {contrastMode || !reading.data ? null : (
+              <ScreenReaderSection onClose={() => setReaderSelector(null)}>
+                <ScreenReaderPanel
+                  items={reading.data.items}
+                  truncated={reading.data.truncated}
+                  onFocus={setReaderSelector}
+                  onAnnounce={setAnnouncement}
+                />
+              </ScreenReaderSection>
+            )}
             {contrastMode ? null : (
               <PassesPanel
                 passesUrl={page.passesUrl}
@@ -594,6 +611,7 @@ function MarkerDetails({
   Heading,
   onStep,
   actions,
+  said,
 }: {
   marker: PageViewerMarker;
   total: number;
@@ -603,6 +621,7 @@ function MarkerDetails({
   Heading: 'h3' | 'h4';
   onStep: (delta: -1 | 1) => void;
   actions?: ReactNode;
+  said?: ScreenReaderItem;
 }) {
   return (
     <section
@@ -632,6 +651,7 @@ function MarkerDetails({
       {status && status !== 'found' ? (
         <p className="rounded-md bg-muted p-3 text-label text-text">{locateText[status]}</p>
       ) : null}
+      <ScreenReaderSays item={said} />
       <p className="text-label text-text-muted">
         Aparece em {marker.problemPages} de {pagesEvaluated}{' '}
         {pagesEvaluated === 1 ? 'página avaliada' : 'páginas avaliadas'} deste portal
@@ -723,10 +743,13 @@ function PageFrame({
   items,
   selectedId,
   modeControl,
+  focusSelector,
 }: {
   /** Caixas a desenhar (achados da página, ou os reprovados no modo alto contraste). */
   items: FrameItem[];
   selectedId: number | null;
+  /** Item do leitor de tela simulado a destacar em azul (`null`: nenhum). */
+  focusSelector: string | null;
   /** Escolha entre a página padrão e a do modo alto contraste, na barra do quadro. */
   modeControl?: ReactNode;
   /** Elementos aprovados a marcar em verde (`null`: nenhum). */
@@ -799,6 +822,10 @@ function PageFrame({
   useEffect(() => {
     if (ready) post({ type: 'select', id: selectedId });
   }, [ready, selectedId, post]);
+
+  useEffect(() => {
+    if (ready) post({ type: 'focus', selector: focusSelector });
+  }, [ready, focusSelector, post]);
 
   useEffect(() => {
     if (ready) post({ type: 'show', all: showAll });

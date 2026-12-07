@@ -42,6 +42,7 @@ const viewer: PageViewer = {
       error: null,
       previewUrl: '/api/v1/pages/101/preview',
       passesUrl: '/api/v1/pages/101/passes',
+      screenReaderUrl: '/api/v1/pages/101/screen-reader',
       highContrast: null,
       markers: [
         marker({}),
@@ -65,6 +66,7 @@ const viewer: PageViewer = {
       error: null,
       previewUrl: '/api/v1/pages/102/preview',
       passesUrl: '/api/v1/pages/102/passes',
+      screenReaderUrl: null,
       highContrast: null,
       markers: [marker({ findingId: 12 })],
     },
@@ -250,6 +252,62 @@ describe('visualizador de páginas', () => {
     expect(contrast.open).toBe(true);
     expect(images.open).toBe(false);
     expect(images.querySelector('summary')!.textContent).toContain('1 item');
+  });
+
+  it('leitor de tela simulado: diz o que o leitor fala do achado e percorre a página', async () => {
+    stubApi(null, {
+      routes: {
+        ...publicRoutes,
+        'GET /public/institutions/1/pages': viewer,
+        'GET /pages/101/screen-reader': {
+          items: [
+            { kind: 'landmark', role: 'navigation', name: 'Menu', selector: 'nav' },
+            { kind: 'heading', role: 'heading', name: 'Notícias', level: 2, selector: 'h2' },
+            { kind: 'image', role: 'img', name: '', selector: 'img.logo' },
+            {
+              kind: 'control',
+              role: 'link',
+              name: 'Mais notícias',
+              states: [],
+              selector: 'a.mais',
+            },
+          ],
+          bySelector: {
+            'img.logo': {
+              kind: 'image',
+              role: 'img',
+              name: '',
+              selector: 'img.logo',
+              hidden: false,
+            },
+          },
+          truncated: false,
+        },
+      },
+    });
+    const { container } = renderRoute('/instituicoes/1/paginas?pagina=101&achado=10');
+    expect(await screen.findByText('O leitor de tela diz (simulação)')).toBeTruthy();
+    expect(screen.getByText(/Só o papel, sem nome/)).toBeTruthy();
+    const frame = document.querySelector('iframe')!;
+    const post = vi.spyOn(frame.contentWindow!, 'postMessage');
+    fromFrame({ type: 'ready' });
+
+    await userEvent.click(screen.getByText('Leitor de tela (simulação)'));
+    await userEvent.click(screen.getByRole('button', { name: 'Títulos (1)' }));
+    await userEvent.click(screen.getByRole('button', { name: 'título nível 2, Notícias' }));
+    expect(post).toHaveBeenLastCalledWith(
+      { source: 'auditoria-rf', type: 'focus', selector: 'h2' },
+      '*',
+    );
+    expect(screen.getByRole('status').textContent).toBe('1 de 1: título nível 2, Notícias');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Tudo (4)' }));
+    await userEvent.click(screen.getByRole('button', { name: 'navegação, Menu' }));
+    await userEvent.keyboard('{ArrowDown}');
+    expect(document.activeElement?.textContent).toBe('título nível 2, Notícias');
+    await userEvent.keyboard('{ArrowDown}');
+    expect(document.activeElement?.textContent).toBe('imagemsem nome');
+    await expectNoAxeViolations(container);
   });
 
   it('o que passou: lista as regras aprovadas e marca os elementos em verde', async () => {
