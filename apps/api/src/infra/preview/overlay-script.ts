@@ -83,10 +83,26 @@ export const OVERLAY_SCRIPT = String.raw`(function overlay() {
     if (element === document.documentElement || element.closest('head')) {
       return { status: 'page' };
     }
-    const rect = element.getBoundingClientRect();
+    const rect = boxOf(element);
     if (rect.width === 0 && rect.height === 0) return { status: 'hidden', element };
     if (rect.width < 6 || rect.height < 6) return { status: 'tiny', element };
     return { status: 'found', element };
+  }
+
+  // Link "inline" com uma imagem em bloco dentro: o navegador dá ao link só a altura de uma linha,
+  // e a caixa virava um traço embaixo da imagem. A caixa cobre também o que está dentro dele.
+  function boxOf(element) {
+    const rect = element.getBoundingClientRect();
+    if (getComputedStyle(element).display !== 'inline') return rect;
+    let left = rect.left, top = rect.top, right = rect.right, bottom = rect.bottom;
+    const inner = element.querySelectorAll('*');
+    for (let i = 0; i < inner.length && i < 50; i++) {
+      const r = inner[i].getBoundingClientRect();
+      if (r.width === 0 && r.height === 0) continue;
+      left = Math.min(left, r.left); top = Math.min(top, r.top);
+      right = Math.max(right, r.right); bottom = Math.max(bottom, r.bottom);
+    }
+    return { left, top, width: right - left, height: bottom - top };
   }
 
   let frame = 0;
@@ -104,10 +120,10 @@ export const OVERLAY_SCRIPT = String.raw`(function overlay() {
   }
   function draw() {
     frame = 0;
-    for (const pass of passMarkers) place(pass.box.style, pass.element.getBoundingClientRect());
-    if (focusMarker) place(focusMarker.box.style, focusMarker.element.getBoundingClientRect());
+    for (const pass of passMarkers) place(pass.box.style, boxOf(pass.element));
+    if (focusMarker) place(focusMarker.box.style, boxOf(focusMarker.element));
     for (const marker of markers) {
-      place(marker.box.style, marker.element.getBoundingClientRect());
+      place(marker.box.style, boxOf(marker.element));
       marker.box.classList.toggle('selected', marker.id === selected);
       marker.box.classList.toggle('dim', !showAll && marker.id !== selected);
     }
