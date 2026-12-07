@@ -13,6 +13,8 @@
 //   { type: 'resolved', results: [{ id, status: 'found' | 'tiny' | 'hidden' | 'page' | 'missing' }] }
 //   ('tiny': achado, mas com poucos pixels na tela, como um link vazio; a caixa é desenhada maior)
 //   { type: 'select', id }                                 → clique numa caixa
+//   { source: 'auditoria-rf', type: 'focus', selector } → caixa azul no item do leitor de tela
+//     simulado (selector null apaga); rola até ele
 //   { type: 'passes-resolved', shown: number }             → quantas caixas verdes apareceram
 //
 // JS puro, como texto: vai para dentro de um <script> do documento salvo. Não é uma função TS
@@ -45,8 +47,10 @@ export const OVERLAY_SCRIPT = String.raw`(function overlay() {
   let failLayer = null;
   let passLayer = null;
   let passMarkers = [];
+  let focusLayer = null;
+  let focusMarker = null;
 
-  const STYLE = ':host { all: initial; } .layer { position: fixed; inset: 0; pointer-events: none; z-index: 2147483647; } .box { position: absolute; box-sizing: border-box; pointer-events: auto; cursor: pointer; border: 2px solid var(--c); border-radius: 3px; background: transparent; box-shadow: 0 0 0 1px rgba(255,255,255,.9); } .box.critical { --c: #b3261e; } .box.moderate { --c: #8a5300; border-style: dashed; } .box:hover { background: color-mix(in srgb, var(--c) 12%, transparent); } .box.dim { display: none; } .pass { position: absolute; box-sizing: border-box; pointer-events: none; border: 2px dashed #1b7a55; border-radius: 3px; box-shadow: 0 0 0 1px rgba(255,255,255,.9); } .box.selected { border-width: 3px; border-style: solid; z-index: 1; box-shadow: 0 0 0 2px #fff, 0 0 0 9999px rgba(17,17,17,.45); } .box.selected.pulse { animation: pulse 700ms ease-out 2; } .tag { position: absolute; top: -22px; left: -3px; display: none; font: 600 12px/18px system-ui, sans-serif; color: #fff; background: var(--c); padding: 0 6px; border-radius: 3px 3px 3px 0; white-space: nowrap; } .box.selected .tag { display: block; } @keyframes pulse { 50% { outline: 6px solid color-mix(in srgb, var(--c) 45%, transparent); } }';
+  const STYLE = ':host { all: initial; } .layer { position: fixed; inset: 0; pointer-events: none; z-index: 2147483647; } .box { position: absolute; box-sizing: border-box; pointer-events: auto; cursor: pointer; border: 2px solid var(--c); border-radius: 3px; background: transparent; box-shadow: 0 0 0 1px rgba(255,255,255,.9); } .box.critical { --c: #b3261e; } .box.moderate { --c: #8a5300; border-style: dashed; } .box:hover { background: color-mix(in srgb, var(--c) 12%, transparent); } .box.dim { display: none; } .focus { position: absolute; box-sizing: border-box; pointer-events: none; border: 3px solid #1d4ed8; border-radius: 3px; box-shadow: 0 0 0 2px #fff, 0 0 0 5px rgba(29,78,216,.35); } .pass { position: absolute; box-sizing: border-box; pointer-events: none; border: 2px dashed #1b7a55; border-radius: 3px; box-shadow: 0 0 0 1px rgba(255,255,255,.9); } .box.selected { border-width: 3px; border-style: solid; z-index: 1; box-shadow: 0 0 0 2px #fff, 0 0 0 9999px rgba(17,17,17,.45); } .box.selected.pulse { animation: pulse 700ms ease-out 2; } .tag { position: absolute; top: -22px; left: -3px; display: none; font: 600 12px/18px system-ui, sans-serif; color: #fff; background: var(--c); padding: 0 6px; border-radius: 3px 3px 3px 0; white-space: nowrap; } .box.selected .tag { display: block; } @keyframes pulse { 50% { outline: 6px solid color-mix(in srgb, var(--c) 45%, transparent); } }';
 
   function ensureLayer() {
     if (layer) return layer;
@@ -60,7 +64,8 @@ export const OVERLAY_SCRIPT = String.raw`(function overlay() {
     layer.className = 'layer';
     passLayer = document.createElement('div');
     failLayer = document.createElement('div');
-    layer.append(passLayer, failLayer);
+    focusLayer = document.createElement('div');
+    layer.append(passLayer, failLayer, focusLayer);
     root.append(style, layer);
     return layer;
   }
@@ -100,6 +105,7 @@ export const OVERLAY_SCRIPT = String.raw`(function overlay() {
   function draw() {
     frame = 0;
     for (const pass of passMarkers) place(pass.box.style, pass.element.getBoundingClientRect());
+    if (focusMarker) place(focusMarker.box.style, focusMarker.element.getBoundingClientRect());
     for (const marker of markers) {
       place(marker.box.style, marker.element.getBoundingClientRect());
       marker.box.classList.toggle('selected', marker.id === selected);
@@ -159,6 +165,22 @@ export const OVERLAY_SCRIPT = String.raw`(function overlay() {
     schedule();
   }
 
+  function setFocus(selector) {
+    ensureLayer();
+    focusLayer.replaceChildren();
+    focusMarker = null;
+    if (!selector) return schedule();
+    const { status, element } = resolve(String(selector));
+    if ((status === 'found' || status === 'tiny' || status === 'hidden') && element) {
+      const box = document.createElement('div');
+      box.className = 'focus';
+      focusLayer.append(box);
+      focusMarker = { element, box };
+      element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' });
+    }
+    schedule();
+  }
+
   function select(id) {
     selected = id;
     const marker = markers.find((m) => m.id === id);
@@ -185,6 +207,8 @@ export const OVERLAY_SCRIPT = String.raw`(function overlay() {
       setMarkers(data.items);
     } else if (data.type === 'select') {
       select(typeof data.id === 'number' ? data.id : null);
+    } else if (data.type === 'focus') {
+      setFocus(typeof data.selector === 'string' ? data.selector : null);
     } else if (data.type === 'passes' && Array.isArray(data.items)) {
       setPasses(data.items);
     } else if (data.type === 'show') {

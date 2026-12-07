@@ -185,7 +185,9 @@ export function RouteReviewPage() {
               : ' Parou antes do fim: o portal deixou de responder.'
             : summary.stoppedEarly === 'deadline'
               ? ' Parou no tempo máximo.'
-              : ''
+              : summary.found <= 1
+                ? ' Só a página inicial foi achada: o portal pode montar os links por script ou apontá-los para outro endereço. Informe as URLs à mão em "Resolver".'
+                : ''
         }`
       : null;
 

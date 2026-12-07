@@ -113,7 +113,7 @@ beforeEach(async () => {
   // Cabeçalho nas duas páginas (template) e um problema só da página inicial.
   finding(pages[0]!.id, 'image-alt', 'header img');
   finding(pages[1]!.id, 'image-alt', 'header img');
-  finding(pages[0]!.id, 'link-name', 'main a');
+  finding(pages[0]!.id, 'target-size', 'main a');
 });
 
 const summary = async () =>
@@ -174,7 +174,7 @@ describe('validação dos achados (tela 3.3)', () => {
       result.groups.map((g) => [g.kind, g.page?.url ?? null, g.problems.map((p) => p.ruleId)]),
     ).toEqual([
       ['template', null, ['image-alt']],
-      ['page', 'https://if-a.edu.br', ['link-name']],
+      ['page', 'https://if-a.edu.br', ['target-size']],
     ]);
     expect(result.groups[0]!.problems[0]).toMatchObject({
       title: 'Imagens devem ter texto alternativo',
@@ -226,19 +226,37 @@ describe('validação dos achados (tela 3.3)', () => {
     );
   });
 
+  it('regra objetiva não aceita falso positivo (ADR 0025)', async () => {
+    await selectSample([ifa.institution.id]);
+    const [img] = db
+      .select()
+      .from(findings)
+      .where(eq(findings.fingerprint, 'image-alt|header img'))
+      .all();
+    const res = await agent.patch(`/api/v1/findings/${img!.id}/validation`).send({
+      validation: 'false_positive',
+      note: 'Acho que a imagem tem descrição em outro lugar.',
+    });
+    expect(res.status).toBe(422);
+    expect(res.body.error.code).toBe('OBJECTIVE_RULE');
+    expect(db.select().from(findings).where(eq(findings.id, img!.id)).get()!.validation).toBe(
+      'pending',
+    );
+  });
+
   it('validar um achado do mesmo problema nunca desfaz um falso positivo já registrado', async () => {
     await selectSample([ifa.institution.id]);
     const note = 'O link tem nome via aria-label no elemento pai.';
     const [fpFinding] = db
       .select()
       .from(findings)
-      .where(eq(findings.fingerprint, 'link-name|main a'))
+      .where(eq(findings.fingerprint, 'target-size|main a'))
       .all();
     await agent
       .patch(`/api/v1/findings/${fpFinding!.id}/validation`)
       .send({ validation: 'false_positive', note });
     // Um achado do mesmo problema ainda pendente (ex.: gravado antes da herança da decisão).
-    const late = finding(pages[1]!.id, 'link-name', 'main a');
+    const late = finding(pages[1]!.id, 'target-size', 'main a');
 
     const res = await agent
       .patch(`/api/v1/findings/${late.id}/validation`)
@@ -258,15 +276,12 @@ describe('confirmação em lote por regra (ADR 0019)', () => {
   it('confirma só os pendentes da regra no portal e marca como em lote', async () => {
     await selectSample([ifa.institution.id]);
     finding(pages[1]!.id, 'image-alt', 'main img');
+    // Falso positivo registrado antes da trava das regras objetivas (ADR 0025): continua valendo.
     const note = 'A imagem é decorativa e o axe leu o atributo errado.';
-    const fp = db
-      .select()
-      .from(findings)
+    db.update(findings)
+      .set({ validation: 'false_positive', validationNote: note, validatedBy: 1 })
       .where(eq(findings.fingerprint, 'image-alt|main img'))
-      .get();
-    await agent
-      .patch(`/api/v1/findings/${fp!.id}/validation`)
-      .send({ validation: 'false_positive', note });
+      .run();
 
     const res = await batch('image-alt');
     expect(res.status).toBe(200);
@@ -286,7 +301,7 @@ describe('confirmação em lote por regra (ADR 0019)', () => {
       validationNote: note,
       validatedInBatch: false,
     });
-    expect(byFingerprint('link-name|main a')[0]!.validation).toBe('pending');
+    expect(byFingerprint('target-size|main a')[0]!.validation).toBe('pending');
 
     const url = `/api/v1/collections/${collectionId}/institutions/${ifa.institution.id}/findings`;
     const { groups } = inspectionFindingsSchema.parse((await agent.get(url)).body);

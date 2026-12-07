@@ -40,8 +40,10 @@ export function IndicatorsPage() {
       errorTitle="Não foi possível carregar os indicadores"
     >
       {({ collections, rules, suggestions }) => {
-        const validated = rules.reduce((sum, r) => sum + r.confirmed + r.falsePositive, 0);
-        const confirmed = rules.reduce((sum, r) => sum + r.confirmed, 0);
+        // Regras objetivas não aceitam falso positivo (ADR 0025): ficam fora da taxa geral.
+        const disputable = rules.filter((r) => !r.objective);
+        const validated = disputable.reduce((sum, r) => sum + r.confirmed + r.falsePositive, 0);
+        const confirmed = disputable.reduce((sum, r) => sum + r.confirmed, 0);
         const discovered = suggestions.reduce((sum, s) => sum + s.discovered, 0);
         const hits = suggestions.reduce((sum, s) => sum + s.hits, 0);
         const withRoutes = suggestions.filter(
@@ -64,7 +66,7 @@ export function IndicatorsPage() {
 
             <Section
               title="Validação por regra"
-              description="Problemas distintos da coleta mais recente de cada instituição. Taxa de confirmação = confirmados ÷ (confirmados + falsos positivos); pendentes ficam fora."
+              description="Problemas distintos da coleta mais recente de cada instituição. Taxa de confirmação = confirmados ÷ (confirmados + falsos positivos); pendentes ficam fora. Regras objetivas (que só conferem o código) não aceitam falso positivo e ficam fora da taxa geral."
               actions={
                 <div className="flex flex-wrap gap-2">
                   <a href={RULES_CSV_URL} download className={buttonClasses('secondary')}>
@@ -125,7 +127,11 @@ export function IndicatorsPage() {
                       header: 'Taxa de confirmação',
                       align: 'end',
                       cell: (r) =>
-                        r.confirmationRate === null ? '—' : formatPercent(r.confirmationRate),
+                        r.objective
+                          ? 'não se aplica (objetiva)'
+                          : r.confirmationRate === null
+                            ? '—'
+                            : formatPercent(r.confirmationRate),
                     },
                   ]}
                 />

@@ -1,4 +1,5 @@
 import {
+  canBeFalsePositive,
   type FindingValidation,
   type Indicators,
   pageFunctionKeys,
@@ -25,6 +26,10 @@ const RULES_CSV: [coluna: string, descricao: string][] = [
   [
     'taxa_confirmacao',
     'confirmados ÷ (confirmados + falsos_positivos), de 0 a 1; vazio sem validação.',
+  ],
+  [
+    'objetiva',
+    'sim: regra que só confere o código e não aceita falso positivo (ADR 0025); a taxa dela não mede acerto do axe.',
   ],
 ];
 
@@ -85,6 +90,7 @@ export function createIndicatorsService(repo: ReportsRepository) {
         pending: count('pending'),
         confirmationRate:
           confirmed + falsePositive === 0 ? null : confirmed / (confirmed + falsePositive),
+        objective: !canBeFalsePositive(ruleId),
       };
     });
     rules.sort((a, b) => b.problems - a.problems || a.ruleId.localeCompare(b.ruleId));
@@ -150,6 +156,7 @@ export function createIndicatorsService(repo: ReportsRepository) {
           r.falsePositive,
           r.pending,
           r.confirmationRate === null ? null : r.confirmationRate.toFixed(4),
+          r.objective ? 'sim' : 'nao',
         ]),
       );
     },

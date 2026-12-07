@@ -48,7 +48,8 @@ export function PublicHomePage() {
           const evaluated = summary.data?.institutionsEvaluated ?? 0;
           const total = summary.data?.institutionsTotal ?? rows.length;
           const problems = rows.reduce((sum, row) => sum + (row.problems ?? 0), 0);
-          return rows.length === 0 ? (
+          // Sem nenhum portal avaliado, o resumo só teria traços e "sem regra aplicável".
+          return rows.length === 0 || (summary.data && evaluated === 0) ? (
             <EmptyState
               title="Nenhum resultado publicado"
               description="Os resultados aparecem aqui depois da primeira coleta."

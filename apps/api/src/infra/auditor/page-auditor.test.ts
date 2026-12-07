@@ -49,6 +49,13 @@ beforeAll(async () => {
     '/widget-sem-fim': `<!doctype html><html lang="pt-BR"><title>Portal</title><main><h1>Portal</h1><p>Notícias</p></main><script>setInterval(() => fetch('/conforme?' + Math.random()), 200)</script>`,
     // Banner que aparece com fade infinito: sem congelar, o texto preto sai com contraste baixo.
     '/fade': `<!doctype html><html lang="pt-BR"><title>Portal</title><style>@keyframes f{from{opacity:0}to{opacity:1}} .s{animation:f 4s infinite}</style><main><h1>Portal</h1><p class="s" style="color:#000">Slide do banner</p></main>`,
+    // Leitor de tela simulado (ADR 0024): ordem do documento, papel, nome e estado.
+    '/leitor': `<!doctype html><html lang="pt-BR"><title>Portal</title><body>
+      <nav aria-label="Menu"><a href="/a">Início</a></nav>
+      <main><h1>Notícias</h1><p>Leia o <a href="/edital">edital</a> até sexta.</p>
+      <a href="/mais" class="vazio"><i class="icone"></i></a>
+      <label><input type="checkbox" checked> Aceito</label>
+      <img src="x.png" class="semalt"><ul><li>um</li><li>dois</li></ul></main></body></html>`,
     // Variações do controle de alto contraste.
     '/contraste-so': `<!doctype html><html lang="pt-BR"><title>Portal</title><style>p{color:#aaa} .c p{color:#fff;background:#000}</style><body><main><h1>Portal</h1><a href="#" onclick="document.body.classList.toggle('c');return false">Contraste</a><p>Texto claro</p></main></body></html>`,
     '/contraste-menu': `<!doctype html><html lang="pt-BR"><title>Portal</title><style>p{color:#aaa} .c p{color:#fff;background:#000} .m{display:none}</style><body><main><h1>Portal</h1><div class="m"><button onclick="document.body.classList.toggle('c')">Alto contraste</button></div><p>Texto claro</p></main></body></html>`,
@@ -221,6 +228,32 @@ describe('createPlaywrightAuditor', { timeout: 60_000 }, () => {
     expect(outcome.highContrast?.html).toContain('<body class="contraste">');
     // A avaliação principal é a da página como ela abre.
     expect(outcome.results.violations.map((v) => v.id)).toContain('color-contrast');
+  });
+
+  it('lê a página como um leitor de tela, na ordem do documento', async () => {
+    const outcome = await auditor.audit(`${site.origin}/leitor`);
+    if (!outcome.ok) throw new Error(outcome.error);
+    const said = outcome.screenReader!.items.map((i) => [i.kind, i.role, i.name]);
+    expect(said).toEqual([
+      ['landmark', 'navigation', 'Menu'],
+      ['control', 'link', 'Início'],
+      ['landmark', 'main', ''],
+      ['heading', 'heading', 'Notícias'],
+      ['text', 'text', 'Leia o'],
+      ['control', 'link', 'edital'],
+      ['text', 'text', 'até sexta.'],
+      ['control', 'link', ''],
+      ['control', 'checkbox', 'Aceito'],
+      ['image', 'img', ''],
+      ['list', 'list', ''],
+      ['text', 'text', 'um'],
+      ['text', 'text', 'dois'],
+    ]);
+    expect(outcome.screenReader!.items.find((i) => i.role === 'checkbox')?.states).toEqual([
+      'marcado',
+    ]);
+    // O que o leitor diz de cada elemento com achado, pelo mesmo seletor.
+    expect(outcome.screenReader!.bySelector['.vazio']).toMatchObject({ role: 'link', name: '' });
   });
 
   it('página sem botão de alto contraste fica registrada como não encontrado', async () => {

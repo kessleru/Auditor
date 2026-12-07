@@ -35,5 +35,12 @@ export function createPageViewerController(
       .json(await service.passes(parseId(req.params.id), { auditor }));
   };
 
-  return { forAuditor, forPublic, preview, passes };
+  const screenReader: RequestHandler = async (req, res) => {
+    const auditor = isAuditor(req);
+    res
+      .set('Cache-Control', auditor ? 'private, no-store' : 'public, max-age=300')
+      .json(await service.screenReader(parseId(req.params.id), { auditor }));
+  };
+
+  return { forAuditor, forPublic, preview, passes, screenReader };
 }

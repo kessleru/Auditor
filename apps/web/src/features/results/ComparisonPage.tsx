@@ -125,7 +125,18 @@ export function ComparisonPage() {
               </p>
 
               {rows.length === 0 ? (
-                <EmptyState title="Nenhuma instituição com esses filtros" />
+                <EmptyState
+                  title={
+                    onlyInspected || onlyCritical
+                      ? 'Nenhuma instituição com esses filtros'
+                      : 'Nenhum portal avaliado ainda'
+                  }
+                  description={
+                    onlyInspected || onlyCritical
+                      ? undefined
+                      : 'A comparação aparece depois que uma coleta terminar.'
+                  }
+                />
               ) : (
                 <DataTable
                   caption="Comparativo entre instituições"

@@ -75,6 +75,8 @@ const findings: InspectionFindings = {
       page: { id: 7, url: 'https://iftm.edu.br', functionKey: 'home' },
       problems: [
         problem(11, {
+          // Regra que depende de interpretação: admite falso positivo (ADR 0025).
+          ruleId: 'image-redundant-alt',
           example: {
             findingId: 11,
             pageUrl: 'https://iftm.edu.br',
@@ -266,7 +268,10 @@ describe('confirmação em lote por regra (ADR 0019)', () => {
     );
     expect(screen.queryByRole('button', { name: /pendente/ })).toBeNull();
 
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Regra' }), 'image-alt');
+    await userEvent.selectOptions(
+      screen.getByRole('combobox', { name: 'Regra' }),
+      'image-redundant-alt',
+    );
     await userEvent.click(screen.getByRole('button', { name: 'Confirmar o pendente desta regra' }));
     await waitFor(() => expect(document.activeElement?.tagName).toBe('P'));
     expect(document.activeElement?.textContent).toContain(
@@ -274,7 +279,7 @@ describe('confirmação em lote por regra (ADR 0019)', () => {
     );
     await expectNoAxeViolations(container);
     await userEvent.click(screen.getByRole('button', { name: 'Sim, confirmar 1' }));
-    await waitFor(() => expect(sent).toEqual({ ruleId: 'image-alt' }));
+    await waitFor(() => expect(sent).toEqual({ ruleId: 'image-redundant-alt' }));
     expect(await screen.findByText('1 problema confirmado em lote.')).toBeTruthy();
   });
 });

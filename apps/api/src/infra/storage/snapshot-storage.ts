@@ -22,6 +22,9 @@ export function createSnapshotStorage(baseDir: string) {
   const highContrastPathFor = (snapshotPath: string) =>
     snapshotPath.replace(/\.html\.gz$/, '.alto-contraste.html.gz');
 
+  const screenReaderPathFor = (snapshotPath: string) =>
+    snapshotPath.replace(/\.html\.gz$/, '.leitor.json.gz');
+
   const writeRaw = async (relativePath: string, content: Buffer) => {
     const file = absolute(relativePath);
     await mkdir(dirname(file), { recursive: true });
@@ -49,6 +52,14 @@ export function createSnapshotStorage(baseDir: string) {
     },
 
     highContrastPathFor,
+    screenReaderPathFor,
+
+    /** Leitura simulada de leitor de tela (ADR 0024): `<coleta>/<página>.leitor.json.gz`. */
+    async saveScreenReader(collectionId: number, pageId: number, reading: unknown) {
+      const path = screenReaderPathFor(`${collectionId}/${pageId}.html.gz`);
+      await write(path, JSON.stringify(reading));
+      return { path };
+    },
 
     async read(relativePath: string): Promise<string> {
       return (await gunzipAsync(await readFile(absolute(relativePath)))).toString('utf8');

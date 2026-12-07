@@ -135,13 +135,25 @@ describe('indicadores da pesquisa', () => {
           collections: 2,
           rules: [
             {
-              ruleId: 'image-alt',
+              ruleId: 'image-redundant-alt',
               title: 'Imagens devem ter texto alternativo',
               problems: 10,
               confirmed: 8,
               falsePositive: 2,
               pending: 0,
               confirmationRate: 0.8,
+              objective: false,
+            },
+            // Regra objetiva (ADR 0025): fora da taxa geral, que continua 80%.
+            {
+              ruleId: 'html-has-lang',
+              title: 'O elemento html deve ter o atributo lang',
+              problems: 5,
+              confirmed: 5,
+              falsePositive: 0,
+              pending: 0,
+              confirmationRate: 1,
+              objective: true,
             },
             {
               ruleId: 'region',
@@ -151,6 +163,7 @@ describe('indicadores da pesquisa', () => {
               falsePositive: 0,
               pending: 3,
               confirmationRate: null,
+              objective: false,
             },
           ],
           suggestions: [
@@ -185,13 +198,16 @@ describe('indicadores da pesquisa', () => {
     expect(screen.getByText('75%', { selector: 'dd' })).toBeTruthy();
 
     const rules = screen.getByRole('table', { name: 'Validação por regra' });
-    const [, imageAlt, region] = within(rules).getAllByRole('row');
+    const [, imageAlt, lang, region] = within(rules).getAllByRole('row');
     expect(
       within(imageAlt!)
         .getAllByRole('cell')
         .map((c) => c.textContent),
     ).toEqual(['10', '8', '2', '0', '80%']);
     expect(within(region!).getAllByRole('cell').at(-1)?.textContent).toBe('—');
+    expect(within(lang!).getAllByRole('cell').at(-1)?.textContent).toBe(
+      'não se aplica (objetiva)',
+    );
     expect(screen.getByRole('link', { name: 'Exportar CSV' }).getAttribute('href')).toBe(
       '/api/v1/reports/indicators/rules.csv',
     );

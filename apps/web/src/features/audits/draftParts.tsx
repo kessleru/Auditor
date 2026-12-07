@@ -40,9 +40,11 @@ export function discoveryShortText(state: DiscoveryState | undefined): string {
         ? `Descobrindo: ${state.progress.visited} de até ${state.progress.planned ?? '?'} páginas`
         : 'Descobrindo…';
     case 'completed':
-      return state.summary
-        ? `Concluída: ${state.summary.withSuggestion} ${state.summary.withSuggestion === 1 ? 'sugestão' : 'sugestões'}`
-        : 'Concluída';
+      return state.summary && state.summary.found <= 1
+        ? 'Concluída: só achou a página inicial'
+        : state.summary
+          ? `Concluída: ${state.summary.withSuggestion} ${state.summary.withSuggestion === 1 ? 'sugestão' : 'sugestões'}`
+          : 'Concluída';
     case 'failed':
       return 'Falhou';
     default:

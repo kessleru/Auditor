@@ -1,4 +1,8 @@
-import { pagePassesSchema, pageViewerSchema } from '@auditoria-rf/contracts';
+import {
+  pagePassesSchema,
+  pageViewerSchema,
+  screenReaderReadingSchema,
+} from '@auditoria-rf/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { apiRequest } from '../../lib/api';
 
@@ -33,5 +37,15 @@ export const usePagePasses = (passesUrl: string | null, enabled: boolean) =>
     queryKey: ['pages', 'passes', passesUrl] as const,
     queryFn: () => apiRequest(passesUrl!.replace(/^\/api\/v1/, ''), { schema: pagePassesSchema }),
     enabled: enabled && !!passesUrl,
+    staleTime: Infinity,
+  });
+
+/** Leitura simulada de leitor de tela da página (ADR 0024); só busca quando há leitura. */
+export const usePageScreenReader = (url: string | null) =>
+  useQuery({
+    queryKey: ['pages', 'screen-reader', url] as const,
+    queryFn: () =>
+      apiRequest(url!.replace(/^\/api\/v1/, ''), { schema: screenReaderReadingSchema }),
+    enabled: !!url,
     staleTime: Infinity,
   });

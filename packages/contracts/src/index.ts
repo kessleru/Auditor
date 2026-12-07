@@ -15,3 +15,4 @@ export * from './reliability.js';
 export * from './results.js';
 export * from './routes.js';
 export * from './page-viewer.js';
+export * from './objective-rules.js';
