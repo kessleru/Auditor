@@ -749,6 +749,49 @@ describe('revisão de rotas (1.2)', () => {
   });
 });
 
+describe('coleta de uma instituição só', () => {
+  it('com todas as funções revisadas, coleta só ela sem esperar as outras', async () => {
+    const confirmedAll = [
+      route(1, '', { functionKey: 'home', status: 'confirmed' }),
+      route(2, '/ingresso', { functionKey: 'admission', status: 'confirmed' }),
+    ];
+    stubApi(auditor, {
+      routes: {
+        ...publicRoutes,
+        ...draftRoutes({
+          institutionIds: [1, 2],
+          functions: ['home', 'admission'],
+          institutionId: 1,
+        }),
+        'GET /institutions': { institutions: [inst(1, 'IFTM'), inst(2, 'IFG')] },
+        'GET /institutions/1/routes': { routes: confirmedAll, absences: [] },
+        'GET /institutions/1/discovery': idleDiscovery,
+        'POST /audit-draft/institutions/1/start': {
+          collection: {
+            id: 12,
+            status: 'queued',
+            scope: { institutionIds: [1], functions: ['home', 'admission'] },
+            axeVersion: null,
+            browserVersion: null,
+            userAgent: null,
+            createdBy: 1,
+            createdAt: '2026-09-22T10:00:00.000Z',
+            startedAt: null,
+            finishedAt: null,
+            progress: { total: 2, queued: 2, running: 0, done: 0, failed: 0 },
+          },
+        },
+      },
+    });
+    const { container, router } = renderRoute('/auditorias/nova/rotas/1');
+    const start = await screen.findByRole('button', { name: 'Coletar só IFTM agora' });
+    expect(screen.getByRole('link', { name: 'Próxima instituição: IFG' })).toBeTruthy();
+    await expectNoAxeViolations(container);
+    await userEvent.click(start);
+    await waitFor(() => expect(router.state.location.pathname).toBe('/coletas/12'));
+  });
+});
+
 describe('descoberta em segundo plano e auditoria salva (ADR 0017)', () => {
   const draft = draftOf({ institutionIds: [1, 2], functions: ['home'] }, 'routes', null);
   const base = {

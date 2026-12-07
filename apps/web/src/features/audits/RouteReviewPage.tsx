@@ -6,7 +6,7 @@ import {
   type RouteReplacement,
 } from '@auditoria-rf/contracts';
 import { type ReactNode, useId, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import {
   Button,
   ButtonLink,
@@ -27,6 +27,7 @@ import {
   useReplaceRoute,
   useRoutes,
   useStartDiscovery,
+  useStartInstitutionCollection,
 } from './api';
 import { ConfirmStrongSuggestions } from './ConfirmStrongSuggestions';
 import { DiscoveredRoutes } from './DiscoveredRoutes';
@@ -151,6 +152,8 @@ export function RouteReviewPage() {
   const routes = useRoutes(institutionId);
   const discovery = useDiscovery(institutionId);
   const start = useStartDiscovery(institutionId);
+  const startOne = useStartInstitutionCollection();
+  const navigate = useNavigate();
   const institution = institutions.data?.find((i) => i.id === institutionId);
   const acronym = institution?.acronym ?? '';
   const position = scope ? scope.institutionIds.indexOf(institutionId) : -1;
@@ -380,6 +383,32 @@ export function RouteReviewPage() {
                   </div>
                 </details>
               </div>
+
+              {scope && toReview.length === 0 && scope.institutionIds.length > 1 ? (
+                <div className="flex flex-col gap-2 rounded-lg bg-surface p-5 shadow-card">
+                  <p className="text-body text-text">
+                    Todas as funções de {acronym} estão revisadas. Dá para coletar só {acronym}{' '}
+                    agora, sem esperar as outras instituições; elas continuam nesta auditoria.
+                  </p>
+                  <div>
+                    <Button
+                      disabled={startOne.isPending}
+                      onClick={() =>
+                        startOne.mutate(institutionId, {
+                          onSuccess: ({ collection }) => void navigate(`/coletas/${collection.id}`),
+                        })
+                      }
+                    >
+                      {startOne.isPending ? 'Iniciando…' : `Coletar só ${acronym} agora`}
+                    </Button>
+                  </div>
+                  {startOne.error ? (
+                    <p role="alert" className="text-label text-critical-text">
+                      {errorMessage(startOne.error)}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
 
               <div className="flex flex-wrap items-center gap-3">
                 {!scope ? (

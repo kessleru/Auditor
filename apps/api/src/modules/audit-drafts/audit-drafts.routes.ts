@@ -12,5 +12,10 @@ export function createAuditDraftsRoutes(
   router.patch('/audit-draft/position', requireAuditor, controller.move);
   router.delete('/audit-draft', requireAuditor, controller.discard);
   router.post('/audit-draft/start', requireAuditor, controller.start);
+  router.post(
+    '/audit-draft/institutions/:institutionId/start',
+    requireAuditor,
+    controller.startInstitution,
+  );
   return router;
 }

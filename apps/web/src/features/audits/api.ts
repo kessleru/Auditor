@@ -119,6 +119,22 @@ export function useStartAuditDraft() {
   });
 }
 
+/** Coleta só desta instituição, já revisada; o rascunho segue com as outras. */
+export function useStartInstitutionCollection() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (institutionId: number) =>
+      apiRequest(`/audit-draft/institutions/${institutionId}/start`, {
+        method: 'POST',
+        schema: collectionResponseSchema,
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: auditKeys.draft });
+      void qc.invalidateQueries({ queryKey: ['collections'] });
+    },
+  });
+}
+
 /**
  * Situação da descoberta de várias instituições (fila, andamento, resultado). Quando uma termina,
  * as rotas dela são recarregadas.
