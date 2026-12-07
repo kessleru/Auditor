@@ -104,6 +104,7 @@ export function createInspectionsRepository(db: DB) {
           severity: findings.severity,
           validation: findings.validation,
           validationNote: findings.validationNote,
+          validatedInBatch: findings.validatedInBatch,
           selector: findings.selector,
           htmlSnippet: findings.htmlSnippet,
           screenshotPath: findings.screenshotPath,
@@ -271,6 +272,7 @@ export function createInspectionsRepository(db: DB) {
         validationNote: string | null;
         validatedBy: number;
         validatedAt: Date;
+        validatedInBatch?: boolean;
       },
     ) {
       const pageIds = db

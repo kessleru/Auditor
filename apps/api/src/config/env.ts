@@ -21,6 +21,28 @@ const envSchema = z.object({
   // Descobertas de rotas ao mesmo tempo, sempre de instituições diferentes (ADR 0017); o intervalo
   // de 1,5 s por host continua valendo.
   DISCOVERY_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(3),
+  // Esperas, em minutos, das novas tentativas automáticas de página que falhou por motivo
+  // passageiro (ADR 0020). Vazio desliga.
+  PAGE_RETRY_DELAYS_MIN: z
+    .string()
+    .default('10,30')
+    .transform((v) =>
+      v
+        .split(',')
+        .map((n) => n.trim())
+        .filter(Boolean)
+        .map(Number),
+    )
+    .pipe(
+      z
+        .array(
+          z
+            .number()
+            .min(0)
+            .max(24 * 60),
+        )
+        .max(5),
+    ),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).optional(),
   // Atrás de proxy reverso (nginx do docker/): quais proxies são confiáveis para X-Forwarded-*.
   // Aceita o mesmo que o `trust proxy` do Express: true/false, número de saltos ou lista

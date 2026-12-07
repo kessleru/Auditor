@@ -7,7 +7,8 @@
 #   ./auditoria.sh logs       acompanha os logs (Ctrl+C sai)
 #   ./auditoria.sh status     mostra se está rodando
 #   ./auditoria.sh backup     copia banco e snapshots para backups/<data>
-#   ./auditoria.sh atualizar  remonta as imagens depois de um git pull
+#   ./auditoria.sh atualizar  baixa a versão nova (só o que mudou), faz backup e sobe de novo
+#   ./auditoria.sh versao     mostra a versão instalada
 #   ./auditoria.sh limpar     apaga as imagens (os dados em data/ ficam)
 #
 # Porta: AUDITORIA_PORTA=9090 ./auditoria.sh   (padrão 8080)
@@ -18,6 +19,9 @@ COMPOSE_FILE="$RAIZ/docker/docker-compose.yml"
 export AUDITORIA_PORTA="${AUDITORIA_PORTA:-8080}"
 export AUDITORIA_UID="$(id -u)" AUDITORIA_GID="$(id -g)"
 LINK="http://localhost:${AUDITORIA_PORTA}"
+# Repositório e ramo de onde vêm as atualizações.
+REPO_URL="${AUDITORIA_REPO:-https://github.com/kessleru/Auditor.git}"
+RAMO="${AUDITORIA_RAMO:-main}"
 
 if [ -t 1 ]; then
   VERDE=$'\e[32m' AMARELO=$'\e[33m' VERMELHO=$'\e[31m' NEGRITO=$'\e[1m' FIM=$'\e[0m'
@@ -92,6 +96,107 @@ criar_auditor() {
   dc exec -it api node apps/api/dist/cli/create-auditor.js --email "$email" --name "$nome"
 }
 
+# ---------------------------------------------------------------- atualização (git)
+
+g() { git -C "$RAIZ" "$@"; }
+eh_clone() { [ -d "$RAIZ/.git" ] && command -v git >/dev/null 2>&1; }
+
+versao() {
+  if eh_clone; then
+    g log -1 --date=format:'%d/%m/%Y' --format='Versão %h, de %cd: %s'
+  else
+    echo "Versão desconhecida (pasta baixada em zip, sem o histórico do Git)."
+  fi
+}
+
+ajuda_login() {
+  aviso "Não consegui baixar do GitHub. O repositório é privado: entre uma vez com
+  sudo apt install gh      # instala a ferramenta oficial do GitHub
+  gh auth login            # entra na sua conta (escolha GitHub.com e HTTPS)
+  gh auth setup-git        # deixa o git usar esse login
+e rode ./auditoria.sh atualizar de novo."
+}
+
+# Pasta baixada em zip: vira um clone do Git no mesmo lugar. data/ e .env não estão no
+# repositório (.gitignore), então ficam como estão.
+virar_clone() {
+  command -v git >/dev/null 2>&1 || erro "Falta o git. Instale com: sudo apt install git"
+  # Trava: só liga ao repositório a pasta do auditor (nunca a pasta pessoal ou outra qualquer).
+  if [ "$RAIZ" = "$HOME" ] || [ "$RAIZ" = "/" ] || [ ! -f "$RAIZ/docker/docker-compose.yml" ] \
+    || [ ! -d "$RAIZ/apps/api" ] || ! grep -q '"name": "auditoria-rf"' "$RAIZ/package.json" 2>/dev/null; then
+    erro "$RAIZ não parece a pasta do auditor (falta docker/, apps/ ou package.json). Coloque o auditoria.sh dentro da pasta do auditor e rode de lá."
+  fi
+  info "Esta pasta veio de um zip. Vou ligá-la ao repositório para as próximas atualizações."
+  g init -q
+  g remote add origin "$REPO_URL" 2>/dev/null || g remote set-url origin "$REPO_URL"
+  g fetch -q origin "$RAMO" || { rm -rf "$RAIZ/.git"; ajuda_login; exit 1; }
+  # -f: os arquivos do zip são trocados pelos do repositório (é a atualização).
+  g checkout -q -f -B "$RAMO" --track "origin/$RAMO"
+}
+
+# Versão do motor (axe-core e Playwright) num commit: a regra 3.x proíbe trocá-la durante o
+# período de coleta, então a atualização para e pergunta antes.
+versoes_motor() {
+  g show "$1:apps/api/package.json" 2>/dev/null | grep -E '"(axe-core|@axe-core/playwright|playwright)"' | tr -d ' ,'
+}
+
+# Na subida: avisa (sem travar) se há versão nova. Sem internet ou sem login, fica quieto.
+checar_atualizacao() {
+  eh_clone || return 0
+  GIT_TERMINAL_PROMPT=0 timeout 8 git -C "$RAIZ" fetch -q origin "$RAMO" >/dev/null 2>&1 || return 0
+  local novas
+  novas="$(g rev-list --count "HEAD..origin/$RAMO" 2>/dev/null || echo 0)"
+  if [ "$novas" -gt 0 ]; then
+    aviso "Há uma versão nova ($novas mudança(s)). Para instalar: ./auditoria.sh atualizar"
+  fi
+}
+
+atualizar() {
+  checar_docker
+  if ! eh_clone; then
+    virar_clone
+  else
+    [ -z "$(g status --porcelain --untracked-files=no)" ] || erro "Há arquivos do sistema alterados nesta pasta:
+$(g status --short --untracked-files=no)
+Desfaça com: git -C \"$RAIZ\" checkout -- .   (descarta essas alterações)"
+    info "Procurando versão nova..."
+    g fetch -q origin "$RAMO" || { ajuda_login; exit 1; }
+    local novas
+    novas="$(g rev-list --count "HEAD..origin/$RAMO")"
+    if [ "$novas" -eq 0 ]; then
+      info "Já está na versão mais nova. $(versao)"
+      return 0
+    fi
+    info "$novas mudança(s) nova(s):"
+    g log --format='   - %s' "HEAD..origin/$RAMO" | head -n 20
+
+    if [ "$(versoes_motor HEAD)" != "$(versoes_motor "origin/$RAMO")" ]; then
+      aviso "ATENÇÃO: esta atualização troca a versão do motor de auditoria (axe-core/Playwright):"
+      diff <(versoes_motor HEAD) <(versoes_motor "origin/$RAMO") | grep '^[<>]' | sed 's/^</   antes:/; s/^>/   depois:/' >&2 || true
+      aviso "Durante o período de coleta isso não pode acontecer (coletas deixam de ser comparáveis)."
+      read -rp "Atualizar mesmo assim? [s/N] " resp
+      case "${resp:-n}" in [sS]*) ;; *) info "Nada mudou."; return 0 ;; esac
+    fi
+
+    # Backup antes: a versão nova pode trazer migrations do banco.
+    if docker image inspect auditoria-rf-api:local >/dev/null 2>&1 && [ -f "$RAIZ/data/auditoria.sqlite" ]; then
+      info "Backup do banco e dos snapshots antes de atualizar..."
+      dc run --rm --no-deps -T api node apps/api/dist/cli/backup.js --out /app/data/backups
+    fi
+    g merge -q --ff-only "origin/$RAMO"
+  fi
+
+  preparar
+  info "Montando a versão nova (só as partes que mudaram)..."
+  dc build --pull
+  dc up -d
+  esperar_pronto
+  # Camadas da imagem antiga, que ninguém mais usa (as imagens em uso e os dados ficam).
+  docker image prune -f >/dev/null 2>&1 || true
+  info "Atualizado. $(versao)"
+  printf '%sAbra:%s %s\n' "$NEGRITO" "$FIM" "$LINK"
+}
+
 subir() {
   checar_docker
   preparar
@@ -103,6 +208,7 @@ subir() {
   fi
   dc up -d
   esperar_pronto
+  checar_atualizacao
   if ! tem_auditor; then
     aviso "Ainda não há conta de auditor. A parte pública já funciona; para entrar, crie uma:"
     if [ -t 0 ]; then
@@ -128,8 +234,9 @@ case "${1:-subir}" in
   backup) checar_docker; mkdir -p "$RAIZ/data/backups"
     dc exec -T api node apps/api/dist/cli/backup.js --out /app/data/backups
     info "Backups em $RAIZ/data/backups (copie para fora desta máquina)." ;;
-  atualizar) checar_docker; preparar; dc build --pull; dc up -d; esperar_pronto; info "Atualizado: $LINK" ;;
+  atualizar) atualizar ;;
+  versao | versão | --version) versao ;;
   limpar) checar_docker; dc down --rmi local; info "Imagens removidas. Os dados continuam em $RAIZ/data." ;;
-  -h | --help | ajuda) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' ;;
+  -h | --help | ajuda) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' ;;
   *) erro "Comando desconhecido: $1 (veja ./auditoria.sh ajuda)" ;;
 esac

@@ -101,6 +101,7 @@ export function createInspectionsService(
         occurrences: group.length,
         validation: first.validation,
         validationNote: first.validationNote,
+        validatedInBatch: first.validatedInBatch,
         example: findingExample(first),
       };
       return { problem, firstPageId: first.collectionPageId };
@@ -354,8 +355,32 @@ export function createInspectionsService(
         validationNote: input.note && input.note.length > 0 ? input.note : null,
         validatedBy: userId,
         validatedAt: now(),
+        validatedInBatch: false,
       });
       return repo.findingWithCollection(findingId);
+    },
+
+    /**
+     * Confirma de uma vez os problemas ainda pendentes de uma regra no portal. Só confirma: falso
+     * positivo continua um a um, com justificativa. Fica marcado como "em lote" (ADR 0019).
+     */
+    validateRule(collectionId: number, institutionId: number, ruleId: string, userId: number) {
+      finishedCollection(collectionId);
+      requireInSample(collectionId, institutionId);
+      const pending = problemsOf(collectionId, institutionId).problems.filter(
+        ({ problem }) => problem.ruleId === ruleId && problem.validation === 'pending',
+      );
+      const at = now();
+      for (const { problem } of pending) {
+        repo.validateProblem(collectionId, problem.fingerprint, {
+          validation: 'confirmed',
+          validationNote: null,
+          validatedBy: userId,
+          validatedAt: at,
+          validatedInBatch: true,
+        });
+      }
+      return { confirmed: pending.length };
     },
 
     listTasks: () => repo.allTasks().map(toTask),

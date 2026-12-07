@@ -154,6 +154,10 @@ export const discoveryStateSchema = z.object({
   startedAt: z.string().nullable(),
   finishedAt: z.string().nullable(),
   error: z.string().nullable(),
+  /** Tentativa da rodada (1 = pedida pelo auditor; depois, novas tentativas automáticas). */
+  attempt: z.number().int(),
+  /** Nova tentativa automática agendada para este momento; `null` fora disso. */
+  retryAt: z.string().nullable(),
   summary: discoverySummarySchema.nullable(),
   /** Possíveis substituições encontradas na última descoberta; nunca aplicadas sozinhas. */
   replacements: z.array(routeReplacementSchema),

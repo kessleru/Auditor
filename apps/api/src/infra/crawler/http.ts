@@ -132,8 +132,8 @@ export function createHttpClient({
     return agent;
   };
 
-  const request = async (url: string): Promise<Response> => {
-    const init = { redirect: 'manual' as const, headers, signal: AbortSignal.timeout(timeoutMs) };
+  const request = async (url: string, waitMs: number): Promise<Response> => {
+    const init = { redirect: 'manual' as const, headers, signal: AbortSignal.timeout(waitMs) };
     const target = new URL(url);
     if (viaProxy) {
       return (await undiciFetch(url, { ...init, dispatcher: viaProxy })) as unknown as Response;
@@ -156,6 +156,7 @@ export function createHttpClient({
     requestedUrl: string,
     intervalMs: number,
     followRedirect: GetOptions['followRedirect'],
+    waitMs: number,
   ): Promise<{ response: HttpResponse; retryAfter: string | null }> => {
     const redirects: HttpResponse['redirects'] = [];
     let current = requestedUrl;
@@ -166,9 +167,9 @@ export function createHttpClient({
 
       let res: Response;
       try {
-        res = await request(current);
+        res = await request(current, waitMs);
       } catch (err) {
-        throw new FetchFailedError(current, describeNetworkError(err));
+        throw new FetchFailedError(current, describeNetworkError(err, waitMs));
       }
 
       const location = res.headers.get('location');
@@ -219,7 +220,7 @@ export function createHttpClient({
       try {
         body = Buffer.from(await res.arrayBuffer());
       } catch (err) {
-        throw new FetchFailedError(current, describeNetworkError(err));
+        throw new FetchFailedError(current, describeNetworkError(err, waitMs));
       }
       if (body.length > maxBytes) {
         throw new FetchFailedError(current, 'resposta grande demais', false);
@@ -246,7 +247,8 @@ export function createHttpClient({
         const last = attempt >= retries;
         let outcome;
         try {
-          outcome = await once(requestedUrl, intervalMs, followRedirect);
+          // Plano B para portal lento: cada nova tentativa espera o dobro (20 s → 40 s).
+          outcome = await once(requestedUrl, intervalMs, followRedirect, timeoutMs * (attempt + 1));
         } catch (err) {
           // Falha de rede passageira (conexão caiu, tempo esgotado): uma nova tentativa.
           if (last || !(err instanceof FetchFailedError) || !err.transient) throw err;
@@ -268,11 +270,31 @@ export function createHttpClient({
   };
 }
 
-/** Motivo da falha de rede, com o código do sistema quando houver (ex.: ENOTFOUND). */
-function describeNetworkError(err: unknown): string {
+/** Falhas de rede mais comuns, em português; o código do sistema vai no fim, entre colchetes. */
+const NETWORK_REASONS: Record<string, string> = {
+  UND_ERR_CONNECT_TIMEOUT:
+    'o servidor não aceitou a conexão a tempo (a rede desta máquina não chega ao portal, ou o portal está fora do ar ou bloqueando)',
+  ETIMEDOUT:
+    'o servidor não aceitou a conexão a tempo (a rede desta máquina não chega ao portal, ou o portal está fora do ar ou bloqueando)',
+  ENOTFOUND: 'o endereço não foi encontrado (DNS): domínio errado ou máquina sem internet',
+  EAI_AGAIN: 'o endereço não foi encontrado (DNS): domínio errado ou máquina sem internet',
+  ECONNREFUSED: 'o servidor recusou a conexão',
+  ECONNRESET: 'a conexão caiu no meio',
+  UND_ERR_SOCKET: 'a conexão caiu no meio',
+  EHOSTUNREACH: 'não há caminho de rede até o servidor',
+  ENETUNREACH: 'não há caminho de rede até o servidor',
+};
+
+/** Motivo da falha de rede, com o código do sistema quando houver (ex.: [ENOTFOUND]). */
+function describeNetworkError(err: unknown, timeoutMs: number): string {
+  if (err instanceof Error && err.name === 'TimeoutError') {
+    return `o portal não respondeu em ${Math.round(timeoutMs / 1000)} s (está lento, fora do ar ou não responde a esta rede) [timeout]`;
+  }
   const message = err instanceof Error ? err.message : String(err);
   const cause = (err as { cause?: { code?: unknown; message?: unknown } } | null)?.cause;
   if (cause && typeof cause.code === 'string') {
+    const known = NETWORK_REASONS[cause.code];
+    if (known) return `${known} [${cause.code}]`;
     return `${message} (${cause.code}${typeof cause.message === 'string' ? `: ${cause.message}` : ''})`;
   }
   return message;

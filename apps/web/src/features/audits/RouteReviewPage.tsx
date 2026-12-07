@@ -6,12 +6,13 @@ import {
   type RouteReplacement,
 } from '@auditoria-rf/contracts';
 import { type ReactNode, useId, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import {
   Button,
   ButtonLink,
   EmptyState,
   ErrorState,
+  Note,
   PageTitle,
   Stepper,
 } from '../../components/ui';
@@ -26,9 +27,11 @@ import {
   useReplaceRoute,
   useRoutes,
   useStartDiscovery,
+  useStartInstitutionCollection,
 } from './api';
+import { ConfirmStrongSuggestions } from './ConfirmStrongSuggestions';
 import { DiscoveredRoutes } from './DiscoveredRoutes';
-import { progressText } from './draftParts';
+import { progressText, retryText } from './draftParts';
 import { FunctionReviewItem } from './FunctionReviewItem';
 import { displayUrl } from './routeLabels';
 
@@ -149,6 +152,8 @@ export function RouteReviewPage() {
   const routes = useRoutes(institutionId);
   const discovery = useDiscovery(institutionId);
   const start = useStartDiscovery(institutionId);
+  const startOne = useStartInstitutionCollection();
+  const navigate = useNavigate();
   const institution = institutions.data?.find((i) => i.id === institutionId);
   const acronym = institution?.acronym ?? '';
   const position = scope ? scope.institutionIds.indexOf(institutionId) : -1;
@@ -161,11 +166,15 @@ export function RouteReviewPage() {
   // A função decidida sai de uma lista e entra na outra: o botão que tinha o foco some.
   const focusProgress = () => requestAnimationFrame(() => progressRef.current?.focus());
 
-  const runningText = running
-    ? discovery.data?.status === 'queued'
-      ? 'Descoberta na fila: começa quando outra instituição terminar.'
-      : progressText(discovery.data?.progress ?? null)
-    : null;
+  // Nova tentativa agendada: o botão pede para rodar já.
+  const scheduled = Boolean(discovery.data?.retryAt);
+  const runningText = scheduled
+    ? null
+    : running
+      ? discovery.data?.status === 'queued'
+        ? 'Descoberta na fila: começa quando outra instituição terminar.'
+        : progressText(discovery.data?.progress ?? null)
+      : null;
   const discoveryText = runningText
     ? `${runningText} Há um intervalo de 1,5 s entre requisições; pode levar alguns minutos, e dá para sair desta tela.`
     : summary
@@ -245,6 +254,11 @@ export function RouteReviewPage() {
         </p>
       </div>
 
+      {discovery.data?.retryAt ? (
+        <Note title="O portal não respondeu; o sistema vai tentar de novo sozinho">
+          {retryText(discovery.data)} Pode sair desta tela. Última falha: {discovery.data.error}
+        </Note>
+      ) : null}
       {discovery.data?.status === 'failed' ? (
         <div role="alert">
           <ErrorState title="A descoberta falhou" description={discovery.data.error ?? undefined} />
@@ -318,16 +332,24 @@ export function RouteReviewPage() {
                 <Button
                   variant="secondary"
                   onClick={() => start.mutate()}
-                  disabled={running || start.isPending}
+                  disabled={(running && !scheduled) || start.isPending}
                 >
-                  {running
-                    ? discovery.data?.status === 'queued'
-                      ? 'Na fila…'
-                      : 'Descobrindo…'
-                    : 'Descobrir de novo'}
+                  {scheduled
+                    ? 'Tentar agora'
+                    : running
+                      ? discovery.data?.status === 'queued'
+                        ? 'Na fila…'
+                        : 'Descobrindo…'
+                      : 'Descobrir de novo'}
                 </Button>
               </div>
 
+              <ConfirmStrongSuggestions
+                institutionId={institutionId}
+                routes={list}
+                functions={toReview}
+                onDone={focusProgress}
+              />
               <FunctionGroup title="Para revisar" functions={toReview}>
                 {item}
               </FunctionGroup>
@@ -361,6 +383,32 @@ export function RouteReviewPage() {
                   </div>
                 </details>
               </div>
+
+              {scope && toReview.length === 0 && scope.institutionIds.length > 1 ? (
+                <div className="flex flex-col gap-2 rounded-lg bg-surface p-5 shadow-card">
+                  <p className="text-body text-text">
+                    Todas as funções de {acronym} estão revisadas. Dá para coletar só {acronym}{' '}
+                    agora, sem esperar as outras instituições; elas continuam nesta auditoria.
+                  </p>
+                  <div>
+                    <Button
+                      disabled={startOne.isPending}
+                      onClick={() =>
+                        startOne.mutate(institutionId, {
+                          onSuccess: ({ collection }) => void navigate(`/coletas/${collection.id}`),
+                        })
+                      }
+                    >
+                      {startOne.isPending ? 'Iniciando…' : `Coletar só ${acronym} agora`}
+                    </Button>
+                  </div>
+                  {startOne.error ? (
+                    <p role="alert" className="text-label text-critical-text">
+                      {errorMessage(startOne.error)}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
 
               <div className="flex flex-wrap items-center gap-3">
                 {!scope ? (

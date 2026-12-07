@@ -213,4 +213,42 @@ describe('auditoria em montagem (ADR 0017)', () => {
     expect(draftOf((await agent.get('/api/v1/audit-draft')).body)).toBeNull();
     await app.services.collections.waitForFinish(collection.id);
   });
+  it('coleta só uma instituição revisada; o rascunho segue com as outras, na próxima', async () => {
+    const app = setup();
+    const agent = await loggedInAgent(app, db);
+    const a = seedInstitutionWithRoutes(db, {
+      domain: 'if-a.edu.br',
+      acronym: 'IFA',
+      urls: [{ url: 'https://if-a.edu.br', functionKey: 'home' }],
+    }).institution;
+    const b = seedInstitutionWithRoutes(db, {
+      domain: 'if-b.edu.br',
+      acronym: 'IFB',
+      urls: [{ url: 'https://if-b.edu.br', functionKey: 'home' }],
+    }).institution;
+    await agent
+      .put('/api/v1/audit-draft')
+      .send({ step: 'routes', institutionIds: [1, a.id, b.id], functions: ['home'] });
+
+    // O IFTM ainda não foi revisado: só ele é recusado.
+    const refused = await agent.post('/api/v1/audit-draft/institutions/1/start');
+    expect(refused.body.error.code).toBe('FUNCTIONS_NOT_REVIEWED');
+
+    const started = await agent.post(`/api/v1/audit-draft/institutions/${a.id}/start`);
+    expect(started.status).toBe(201);
+    const { collection } = collectionResponseSchema.parse(started.body);
+    expect(collection.scope).toEqual({ institutionIds: [a.id], functions: ['home'] });
+    const draft = draftOf((await agent.get('/api/v1/audit-draft')).body);
+    expect(draft).toMatchObject({
+      scope: { institutionIds: [1, b.id], functions: ['home'] },
+      step: 'routes',
+      institutionId: b.id,
+    });
+    await app.services.collections.waitForFinish(collection.id);
+
+    // Fora do escopo agora: recusa.
+    expect(
+      (await agent.post(`/api/v1/audit-draft/institutions/${a.id}/start`)).body.error.code,
+    ).toBe('NOT_IN_SCOPE');
+  });
 });

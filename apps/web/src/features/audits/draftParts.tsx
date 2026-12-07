@@ -18,11 +18,23 @@ export function progressText(progress: DiscoveryProgress | null): string {
   }
 }
 
+/** Total de tentativas automáticas da descoberta (ADR 0020): a pedida e mais três. */
+export const DISCOVERY_MAX_ATTEMPTS = 4;
+
+const clock = (iso: string) =>
+  new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
+/** Nova tentativa automática agendada: quando e qual. `null` se não houver. */
+export function retryText(state: DiscoveryState | undefined): string | null {
+  if (!state?.retryAt) return null;
+  return `Nova tentativa automática às ${clock(state.retryAt)} (tentativa ${state.attempt} de ${DISCOVERY_MAX_ATTEMPTS}).`;
+}
+
 /** Situação curta da descoberta de uma instituição, para tabelas e resumos. */
 export function discoveryShortText(state: DiscoveryState | undefined): string {
   switch (state?.status) {
     case 'queued':
-      return 'Na fila';
+      return state.retryAt ? `Nova tentativa às ${clock(state.retryAt)}` : 'Na fila';
     case 'running':
       return state.progress?.phase === 'pages'
         ? `Descobrindo: ${state.progress.visited} de até ${state.progress.planned ?? '?'} páginas`

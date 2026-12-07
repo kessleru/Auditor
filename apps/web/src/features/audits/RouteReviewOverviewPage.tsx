@@ -209,7 +209,8 @@ function Overview({ draft }: { draft: AuditDraft }) {
                           >
                             {discoveryShortText(row.discovery)}
                           </Badge>
-                          {row.discovery.status === 'failed' && row.discovery.error ? (
+                          {(row.discovery.status === 'failed' || row.discovery.retryAt) &&
+                          row.discovery.error ? (
                             <span className="text-label text-text-muted">
                               {row.discovery.error}
                             </span>

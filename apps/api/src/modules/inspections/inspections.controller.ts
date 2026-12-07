@@ -4,6 +4,7 @@ import {
   createTargetTaskSchema,
   findingValidationSchema,
   inspectionSampleUpdateSchema,
+  ruleBatchValidationSchema,
   taskInspectionInputSchema,
 } from '@auditoria-rf/contracts';
 import type { RequestHandler } from 'express';
@@ -38,6 +39,17 @@ export function createInspectionsController(service: InspectionsService) {
       auditorId(req),
     );
     res.json({ finding });
+  };
+  const validateRule: RequestHandler = (req, res) => {
+    const { ruleId } = ruleBatchValidationSchema.parse(req.body);
+    res.json(
+      service.validateRule(
+        parseId(req.params.id),
+        parseId(req.params.institutionId),
+        ruleId,
+        auditorId(req),
+      ),
+    );
   };
   const listTasks: RequestHandler = (_req, res) => {
     res.json({ tasks: service.listTasks() });
@@ -78,6 +90,7 @@ export function createInspectionsController(service: InspectionsService) {
     findings,
     incomplete,
     validate,
+    validateRule,
     listTasks,
     createTask,
     tasks,

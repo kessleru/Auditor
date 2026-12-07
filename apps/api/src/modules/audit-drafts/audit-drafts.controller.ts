@@ -1,5 +1,6 @@
 import { auditDraftPositionSchema, saveAuditDraftSchema } from '@auditoria-rf/contracts';
 import type { Request, RequestHandler } from 'express';
+import { parseId } from '../../shared/params.js';
 import { toCollection } from '../collections/collections.presenter.js';
 import type { CollectionsService } from '../collections/collections.service.js';
 import type { AuditDraftsService } from './audit-drafts.service.js';
@@ -36,5 +37,11 @@ export function createAuditDraftsController(
     res.status(201).json({ collection: toCollection(collection, progress) });
   };
 
-  return { get, save, move, discard, start };
+  const startInstitution: RequestHandler = (req, res) => {
+    const created = service.startInstitution(auditorId(req), parseId(req.params.institutionId));
+    const { collection, progress } = collections.getWithProgress(created.id);
+    res.status(201).json({ collection: toCollection(collection, progress) });
+  };
+
+  return { get, save, move, discard, start, startInstitution };
 }

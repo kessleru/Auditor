@@ -4,7 +4,7 @@ import type {
   DiscoverySummary,
   RouteReplacement,
 } from '@auditoria-rf/contracts';
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, or } from 'drizzle-orm';
 import type { DB } from '../../db/client.js';
 import { discoveryRuns } from '../../db/schema.js';
 
@@ -20,6 +20,8 @@ export interface DiscoveryRun {
   summary: DiscoverySummary | null;
   replacements: RouteReplacement[];
   error: string | null;
+  attempt: number;
+  notBefore: Date | null;
   createdAt: Date;
   startedAt: Date | null;
   finishedAt: Date | null;
@@ -34,6 +36,8 @@ const toRun = (row: RunRow): DiscoveryRun => ({
   summary: (row.summaryJson as DiscoverySummary | null) ?? null,
   replacements: (row.replacementsJson as RouteReplacement[] | null) ?? [],
   error: row.error,
+  attempt: row.attempt,
+  notBefore: row.notBefore,
   createdAt: row.createdAt,
   startedAt: row.startedAt,
   finishedAt: row.finishedAt,
@@ -49,6 +53,10 @@ export function createDiscoveryRunsRepository(db: DB) {
       requestedBy: number | null;
       status: 'queued' | 'running';
       at: Date;
+      /** Nova tentativa automática: número, quando sai da fila e o erro da anterior. */
+      attempt?: number;
+      notBefore?: Date;
+      error?: string;
     }): DiscoveryRun {
       const running = values.status === 'running';
       return toRun(
@@ -61,6 +69,9 @@ export function createDiscoveryRunsRepository(db: DB) {
             createdAt: values.at,
             startedAt: running ? values.at : null,
             progressJson: running ? INITIAL_PROGRESS : null,
+            attempt: values.attempt ?? 1,
+            notBefore: values.notBefore ?? null,
+            error: values.error ?? null,
           })
           .returning()
           .get(),
@@ -104,7 +115,12 @@ export function createDiscoveryRunsRepository(db: DB) {
         const next = tx
           .select()
           .from(discoveryRuns)
-          .where(eq(discoveryRuns.status, 'queued'))
+          .where(
+            and(
+              eq(discoveryRuns.status, 'queued'),
+              or(isNull(discoveryRuns.notBefore), lte(discoveryRuns.notBefore, at)),
+            ),
+          )
           .orderBy(asc(discoveryRuns.id))
           .get();
         if (!next) return null;
@@ -118,6 +134,29 @@ export function createDiscoveryRunsRepository(db: DB) {
       });
     },
 
+    /** Quando a próxima nova tentativa agendada pode sair da fila; `null` sem nenhuma. */
+    nextScheduledAt(): Date | null {
+      const row = db
+        .select({ notBefore: discoveryRuns.notBefore })
+        .from(discoveryRuns)
+        .where(and(eq(discoveryRuns.status, 'queued'), isNotNull(discoveryRuns.notBefore)))
+        .orderBy(asc(discoveryRuns.notBefore))
+        .get();
+      return row?.notBefore ?? null;
+    },
+    /** O auditor pediu de novo: a nova tentativa agendada sai da fila já. */
+    releaseScheduled(institutionId: number) {
+      db.update(discoveryRuns)
+        .set({ notBefore: null })
+        .where(
+          and(
+            eq(discoveryRuns.institutionId, institutionId),
+            eq(discoveryRuns.status, 'queued'),
+            isNotNull(discoveryRuns.notBefore),
+          ),
+        )
+        .run();
+    },
     setProgress(id: number, progress: DiscoveryProgress) {
       db.update(discoveryRuns)
         .set({ progressJson: progress })

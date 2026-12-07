@@ -64,6 +64,27 @@
       "when": 1790608431206,
       "tag": "0008_auditoria_em_montagem",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1796647710202,
+      "tag": "0009_validacao_em_lote",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1796647968590,
+      "tag": "0010_novas_tentativas_da_descoberta",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1796648137913,
+      "tag": "0011_novas_tentativas_das_paginas",
+      "breakpoints": true
     }
   ]
 }

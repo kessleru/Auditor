@@ -12,7 +12,7 @@ import { fakeSite, html, links } from '../../infra/crawler/__fixtures__/site.js'
 import { discoverRoutes, type DiscoveryResult } from '../../infra/crawler/index.js';
 import { loggedInAgent } from '../../test/auth.js';
 import { createTestDatabase } from '../../test/db.js';
-import type { DiscoverFn } from './discovery.service.js';
+import { isTransientDiscoveryFailure, type DiscoverFn } from './discovery.service.js';
 
 const ORIGIN = 'https://www.iftm.edu.br';
 
@@ -245,17 +245,45 @@ describe('descoberta de rotas', () => {
   });
 
   it('registra a falha sem gravar rotas', async () => {
+    const forbidden = 'O robots.txt do portal proíbe o acesso da ferramenta à página inicial.';
     discover = async () => {
-      throw new Error('A página inicial respondeu HTTP 503.');
+      throw new Error(forbidden);
     };
     const { agent } = await setup();
     await agent.post('/api/v1/institutions/1/discover');
     const discovery = await waitForDiscovery(agent);
-    expect(discovery).toMatchObject({
-      status: 'failed',
-      error: 'A página inicial respondeu HTTP 503.',
-    });
+    // Proibição não passa sozinha: nada de nova tentativa automática.
+    expect(discovery).toMatchObject({ status: 'failed', error: forbidden, retryAt: null });
     expect(await listRoutes(agent)).toEqual([]);
+  });
+
+  it('portal fora do ar volta sozinho para a fila; pedir de novo roda já (ADR 0020)', async () => {
+    const down = 'Falha ao acessar https://iftm.edu.br/: o portal não respondeu em 40 s [timeout]';
+    let calls = 0;
+    discover = async (...args) => {
+      calls++;
+      if (calls === 1) throw new Error(down);
+      return crawl(iftmSite())(...args);
+    };
+    const { agent } = await setup();
+    const before = Date.now();
+    await agent.post('/api/v1/institutions/1/discover');
+    const scheduled = await waitForStatus(agent, 'queued');
+    for (let i = 0; i < 100 && calls === 0; i++) await new Promise((r) => setTimeout(r, 5));
+    const again = discoveryResponseSchema.parse(
+      (await agent.get('/api/v1/institutions/1/discovery')).body,
+    ).discovery;
+    expect(again).toMatchObject({ status: 'queued', attempt: 2, error: down });
+    const wait = new Date(again.retryAt!).getTime() - before;
+    expect(wait).toBeGreaterThanOrEqual(5 * 60_000 - 1000);
+    expect(wait).toBeLessThanOrEqual(5 * 60_000 + 5000);
+    expect(scheduled.status).toBe('queued');
+
+    // Não espera os 5 minutos: o auditor pede de novo e a tentativa agendada sai já.
+    expect((await agent.post('/api/v1/institutions/1/discover')).status).toBe(202);
+    const done = await waitForDiscovery(agent);
+    expect(done).toMatchObject({ status: 'completed', attempt: 2, retryAt: null });
+    expect(calls).toBe(2);
   });
 
   it('recusa instituição inativa e crawler sem e-mail de contato', async () => {
@@ -717,5 +745,22 @@ describe('função não encontrada (ADR 0013)', () => {
       .send({ reason: 'Tentando marcar mesmo assim.' });
     expect(refused.status).toBe(409);
     expect(refused.body.error.code).toBe('FUNCTION_ALREADY_CONFIRMED');
+  });
+});
+
+describe('o que volta sozinho para a fila (ADR 0020)', () => {
+  it.each([
+    ['Falha ao acessar https://a.edu.br/: o portal não respondeu em 40 s [timeout]', true],
+    [
+      'Falha ao acessar https://a.edu.br/robots.txt: o servidor não aceitou a conexão a tempo [UND_ERR_CONNECT_TIMEOUT]',
+      true,
+    ],
+    ['A página inicial respondeu HTTP 503.', true],
+    ['O robots.txt respondeu HTTP 429: pelo protocolo (RFC 9309)...', true],
+    ['A página inicial respondeu HTTP 404.', false],
+    ['O robots.txt do portal proíbe o acesso da ferramenta à página inicial.', false],
+    ['O portal manda a ferramenta para fora do domínio da instituição (x.com).', false],
+  ])('%s → %s', (message, expected) => {
+    expect(isTransientDiscoveryFailure(message)).toBe(expected);
   });
 });

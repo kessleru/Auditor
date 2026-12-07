@@ -16,6 +16,11 @@ export function createInspectionsRoutes(
     c.incomplete,
   );
   router.patch('/findings/:id/validation', requireAuditor, c.validate);
+  router.post(
+    '/collections/:id/institutions/:institutionId/rule-validations',
+    requireAuditor,
+    c.validateRule,
+  );
   router.get('/target-tasks', requireAuditor, c.listTasks);
   router.post('/target-tasks', requireAuditor, c.createTask);
   router.get('/collections/:id/institutions/:institutionId/tasks', requireAuditor, c.tasks);

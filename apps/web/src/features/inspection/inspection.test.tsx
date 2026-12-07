@@ -41,6 +41,7 @@ const problem = (id: number, overrides = {}) => ({
   occurrences: 1,
   validation: 'pending',
   validationNote: null,
+  validatedInBatch: false,
   example: {
     findingId: id,
     pageUrl: 'https://iftm.edu.br',
@@ -239,6 +240,42 @@ describe('portal: contexto, abas e validação (3.3)', () => {
     );
     // Salvar a validação não relê o resultado do axe das páginas (não muda depois da coleta).
     expect(incompleteCalls).toBe(1);
+  });
+});
+
+describe('confirmação em lote por regra (ADR 0019)', () => {
+  it('escolhida a regra, confirma os pendentes dela depois de perguntar', async () => {
+    let sent: unknown;
+    stubApi(auditor, {
+      routes: {
+        ...base,
+        'GET /collections/5/institutions/1/findings': findings,
+        'GET /collections/5/institutions/1/incomplete': { pagesWithoutResults: 0, rules: [] },
+        'POST /collections/5/institutions/1/rule-validations': (init: RequestInit | undefined) => {
+          sent = JSON.parse(String(init?.body));
+          return Response.json({ confirmed: 1 });
+        },
+      },
+    });
+    const { container } = renderRoute('/inspecao/5/1/validacao');
+    await screen.findAllByRole('heading', { level: 2 });
+    // Regra só com confirmados: nada a fazer em lote.
+    await userEvent.selectOptions(
+      screen.getByRole('combobox', { name: 'Regra' }),
+      'color-contrast',
+    );
+    expect(screen.queryByRole('button', { name: /pendente/ })).toBeNull();
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Regra' }), 'image-alt');
+    await userEvent.click(screen.getByRole('button', { name: 'Confirmar o pendente desta regra' }));
+    await waitFor(() => expect(document.activeElement?.tagName).toBe('P'));
+    expect(document.activeElement?.textContent).toContain(
+      'Fica registrado como confirmação em lote',
+    );
+    await expectNoAxeViolations(container);
+    await userEvent.click(screen.getByRole('button', { name: 'Sim, confirmar 1' }));
+    await waitFor(() => expect(sent).toEqual({ ruleId: 'image-alt' }));
+    expect(await screen.findByText('1 problema confirmado em lote.')).toBeTruthy();
   });
 });
 

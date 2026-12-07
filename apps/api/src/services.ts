@@ -48,6 +48,8 @@ export interface ServiceOptions {
   concurrency?: number;
   /** Descobertas de rotas ao mesmo tempo (instituições diferentes). */
   discoveryConcurrency?: number;
+  /** Esperas das novas tentativas automáticas de página, em ms. Padrão: do env (ADR 0020). */
+  pageRetryDelaysMs?: readonly number[];
 }
 
 /** User-agent da ferramenta: contato do .env ou, sem ele, o e-mail do primeiro auditor. */
@@ -130,6 +132,8 @@ export function createServices(db: DB, options: ServiceOptions = {}) {
     locks: new DomainLocks(),
     events: new CollectionEventBus(),
     concurrency: options.concurrency ?? env.COLLECTION_CONCURRENCY,
+    retryDelaysMs:
+      options.pageRetryDelaysMs ?? env.PAGE_RETRY_DELAYS_MIN.map((min) => min * 60_000),
     ...timing,
   });
   const auditDrafts = createAuditDraftsService(

@@ -39,4 +39,6 @@ export const toCollectionPage = (row: CollectionPageWithRoute): CollectionPage =
   inapplicableCount: row.inapplicableCount,
   evaluatedAt: iso(row.evaluatedAt),
   loadTimeMs: row.loadTimeMs,
+  attempt: row.attempt,
+  retryAt: row.status === 'queued' ? iso(row.notBefore) : null,
 });

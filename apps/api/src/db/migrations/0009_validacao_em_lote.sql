@@ -1,0 +1,1 @@
+ALTER TABLE `findings` ADD `validated_in_batch` integer DEFAULT false NOT NULL;

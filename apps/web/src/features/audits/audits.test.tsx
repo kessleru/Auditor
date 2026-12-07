@@ -42,6 +42,8 @@ const idleDiscovery = {
     startedAt: null,
     finishedAt: null,
     error: null,
+    attempt: 1,
+    retryAt: null,
     summary: null,
     replacements: [],
   },
@@ -349,6 +351,90 @@ describe('revisão de rotas (1.2)', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('portal fora do ar: avisa a nova tentativa automática e deixa tentar já (ADR 0020)', async () => {
+    let started = 0;
+    stubApi(auditor, {
+      routes: {
+        ...publicRoutes,
+        ...draftRoutes({ institutionIds: [1], functions: ['home', 'admission'], institutionId: 1 }),
+        'GET /institutions': { institutions: [inst(1, 'IFTM')] },
+        'GET /institutions/1/routes': { routes: [], absences: [] },
+        'GET /institutions/1/discovery': {
+          discovery: {
+            ...idleDiscovery.discovery,
+            status: 'queued',
+            attempt: 2,
+            retryAt: '2026-09-28T10:05:00.000Z',
+            error:
+              'Falha ao acessar https://iftm.edu.br/: o portal não respondeu em 40 s [timeout]',
+          },
+        },
+        'POST /institutions/1/discover': () => {
+          started++;
+          return Response.json({ discovery: idleDiscovery.discovery }, { status: 202 });
+        },
+      },
+    });
+    const { container } = renderRoute('/auditorias/nova/rotas/1');
+    expect(await screen.findByText(/o sistema vai tentar de novo sozinho/)).toBeTruthy();
+    expect(screen.getByText(/tentativa 2 de 4/)).toBeTruthy();
+    expect(screen.getByText(/não respondeu em 40 s/)).toBeTruthy();
+    await expectNoAxeViolations(container);
+    await userEvent.click(screen.getByRole('button', { name: 'Tentar agora' }));
+    await waitFor(() => expect(started).toBe(1));
+  });
+
+  it('confirma de uma vez as sugestões de relevância alta, sem concorrente, depois de mostrar a lista', async () => {
+    const patched: unknown[] = [];
+    const strongRoutes = [
+      route(10, '/ingresso', { functionKey: 'admission', relevance: 90 }),
+      route(11, '/biblioteca', { functionKey: 'library', relevance: 80 }),
+      // Duas candidatas altas para Contato: fica para a revisão uma a uma.
+      route(12, '/contato', { functionKey: 'contact', relevance: 75 }),
+      route(13, '/fale-conosco', { functionKey: 'contact', relevance: 72 }),
+      // Relevância média: também fica.
+      route(14, '/cursos', { functionKey: 'courses', relevance: 50 }),
+    ];
+    stubApi(auditor, {
+      routes: {
+        ...publicRoutes,
+        ...draftRoutes({
+          institutionIds: [1],
+          functions: ['admission', 'library', 'contact', 'courses'],
+          institutionId: 1,
+        }),
+        'GET /institutions': { institutions: [inst(1, 'IFTM')] },
+        'GET /institutions/1/routes': { routes: strongRoutes, absences: [] },
+        'GET /institutions/1/discovery': idleDiscovery,
+        'PATCH /routes/10': (init: RequestInit | undefined) => {
+          patched.push(JSON.parse(String(init?.body)));
+          return Response.json({ route: { ...strongRoutes[0], status: 'confirmed' } });
+        },
+        'PATCH /routes/11': (init: RequestInit | undefined) => {
+          patched.push(JSON.parse(String(init?.body)));
+          return Response.json({ route: { ...strongRoutes[1], status: 'confirmed' } });
+        },
+      },
+    });
+    const { container } = renderRoute('/auditorias/nova/rotas/1');
+    await userEvent.click(await screen.findByRole('button', { name: 'Revisar e confirmar as 2' }));
+    await waitFor(() => expect(document.activeElement?.tagName).toBe('P'));
+    expect(document.activeElement?.textContent).toContain('Confirmar estas 2 páginas?');
+    const batch = within(document.activeElement!.parentElement!);
+    expect(batch.getAllByRole('link').map((l) => l.textContent)).toEqual([
+      'iftm.edu.br/ingresso',
+      'iftm.edu.br/biblioteca',
+    ]);
+    await expectNoAxeViolations(container);
+    await userEvent.click(screen.getByRole('button', { name: 'Sim, confirmar 2' }));
+    await waitFor(() =>
+      expect(patched).toEqual([
+        { status: 'confirmed', functionKey: 'admission', replaceConfirmed: true },
+        { status: 'confirmed', functionKey: 'library', replaceConfirmed: true },
+      ]),
+    );
   });
 
   it('não anuncia a última descoberta só por abrir a página', async () => {
@@ -660,6 +746,49 @@ describe('revisão de rotas (1.2)', () => {
     await waitFor(() => expect((start as HTMLButtonElement).disabled).toBe(false));
     await userEvent.click(start);
     await waitFor(() => expect(router.state.location.pathname).toBe('/coletas/9'));
+  });
+});
+
+describe('coleta de uma instituição só', () => {
+  it('com todas as funções revisadas, coleta só ela sem esperar as outras', async () => {
+    const confirmedAll = [
+      route(1, '', { functionKey: 'home', status: 'confirmed' }),
+      route(2, '/ingresso', { functionKey: 'admission', status: 'confirmed' }),
+    ];
+    stubApi(auditor, {
+      routes: {
+        ...publicRoutes,
+        ...draftRoutes({
+          institutionIds: [1, 2],
+          functions: ['home', 'admission'],
+          institutionId: 1,
+        }),
+        'GET /institutions': { institutions: [inst(1, 'IFTM'), inst(2, 'IFG')] },
+        'GET /institutions/1/routes': { routes: confirmedAll, absences: [] },
+        'GET /institutions/1/discovery': idleDiscovery,
+        'POST /audit-draft/institutions/1/start': {
+          collection: {
+            id: 12,
+            status: 'queued',
+            scope: { institutionIds: [1], functions: ['home', 'admission'] },
+            axeVersion: null,
+            browserVersion: null,
+            userAgent: null,
+            createdBy: 1,
+            createdAt: '2026-09-22T10:00:00.000Z',
+            startedAt: null,
+            finishedAt: null,
+            progress: { total: 2, queued: 2, running: 0, done: 0, failed: 0 },
+          },
+        },
+      },
+    });
+    const { container, router } = renderRoute('/auditorias/nova/rotas/1');
+    const start = await screen.findByRole('button', { name: 'Coletar só IFTM agora' });
+    expect(screen.getByRole('link', { name: 'Próxima instituição: IFG' })).toBeTruthy();
+    await expectNoAxeViolations(container);
+    await userEvent.click(start);
+    await waitFor(() => expect(router.state.location.pathname).toBe('/coletas/12'));
   });
 });
 

@@ -249,6 +249,59 @@ describe('validação dos achados (tela 3.3)', () => {
   });
 });
 
+describe('confirmação em lote por regra (ADR 0019)', () => {
+  const batch = (ruleId: string, institutionId = ifa.institution.id) =>
+    agent
+      .post(`/api/v1/collections/${collectionId}/institutions/${institutionId}/rule-validations`)
+      .send({ ruleId });
+
+  it('confirma só os pendentes da regra no portal e marca como em lote', async () => {
+    await selectSample([ifa.institution.id]);
+    finding(pages[1]!.id, 'image-alt', 'main img');
+    const note = 'A imagem é decorativa e o axe leu o atributo errado.';
+    const fp = db
+      .select()
+      .from(findings)
+      .where(eq(findings.fingerprint, 'image-alt|main img'))
+      .get();
+    await agent
+      .patch(`/api/v1/findings/${fp!.id}/validation`)
+      .send({ validation: 'false_positive', note });
+
+    const res = await batch('image-alt');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ confirmed: 1 });
+
+    const rows = db.select().from(findings).all();
+    const byFingerprint = (f: string) => rows.filter((r) => r.fingerprint === f);
+    expect(
+      byFingerprint('image-alt|header img').map((r) => [r.validation, r.validatedInBatch]),
+    ).toEqual([
+      ['confirmed', true],
+      ['confirmed', true],
+    ]);
+    // Falso positivo fica como estava; outra regra continua pendente.
+    expect(byFingerprint('image-alt|main img')[0]).toMatchObject({
+      validation: 'false_positive',
+      validationNote: note,
+      validatedInBatch: false,
+    });
+    expect(byFingerprint('link-name|main a')[0]!.validation).toBe('pending');
+
+    const url = `/api/v1/collections/${collectionId}/institutions/${ifa.institution.id}/findings`;
+    const { groups } = inspectionFindingsSchema.parse((await agent.get(url)).body);
+    expect(groups[0]!.problems[0]!.validatedInBatch).toBe(true);
+    // De novo: nada pendente, nada muda.
+    expect((await batch('image-alt')).body).toEqual({ confirmed: 0 });
+  });
+
+  it('só portal da subamostra, com regra informada', async () => {
+    expect((await batch('image-alt')).status).toBe(409);
+    await selectSample([ifa.institution.id]);
+    expect((await batch('')).status).toBe(400);
+  });
+});
+
 describe('verificações que o axe não decidiu (incomplete)', () => {
   it('lista por regra, com o motivo em português, a partir do resultado salvo', async () => {
     const snapshots = tempDir();

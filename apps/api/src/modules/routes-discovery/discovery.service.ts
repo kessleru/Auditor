@@ -33,6 +33,20 @@ const NOT_CONFIGURED =
  * recomeça ao reiniciar. Uma rodada por instituição de cada vez; o intervalo por host (3.1.3)
  * continua valendo entre instituições que rodam ao mesmo tempo.
  */
+/** Esperas das novas tentativas automáticas, em minutos: 2ª, 3ª e 4ª tentativa (ADR 0020). */
+export const DISCOVERY_RETRY_DELAYS_MIN = [5, 20, 60] as const;
+
+/**
+ * Falha que pode passar sozinha: portal lento ou fora do ar, rede, erro de servidor (5xx/429).
+ * Proibição do robots.txt, domínio errado e falta de configuração não voltam para a fila.
+ */
+export function isTransientDiscoveryFailure(message: string): boolean {
+  if (/proíbe|fora do domínio|homologação|CRAWLER|contato/i.test(message)) return false;
+  return /não respondeu em|não aceitou a conexão|conexão caiu|caminho de rede|não foi encontrado \(DNS\)|deixou de responder|recusou a conexão|HTTP (?:5\d\d|429)|\[timeout\]|fetch failed|ETIMEDOUT|ECONN/i.test(
+    message,
+  );
+}
+
 export function createDiscoveryService(
   routesRepo: RoutesRepository,
   runsRepo: DiscoveryRunsRepository,
@@ -57,6 +71,8 @@ export function createDiscoveryService(
     startedAt: null,
     finishedAt: null,
     error: null,
+    attempt: 1,
+    retryAt: null,
     summary: null,
     replacements: [],
   });
@@ -69,6 +85,8 @@ export function createDiscoveryService(
     startedAt: run.startedAt?.toISOString() ?? null,
     finishedAt: run.finishedAt?.toISOString() ?? null,
     error: run.error,
+    attempt: run.attempt,
+    retryAt: run.status === 'queued' && run.notBefore ? run.notBefore.toISOString() : null,
     summary: run.summary,
     replacements: run.replacements,
   });
@@ -220,8 +238,23 @@ export function createDiscoveryService(
       runsRepo.complete(run.id, { summary, replacements, at: now() });
     } catch (err) {
       if (stopping) return;
-      runsRepo.fail(run.id, err instanceof Error ? err.message : String(err), now());
+      const message = err instanceof Error ? err.message : String(err);
+      runsRepo.fail(run.id, message, now());
       logger.warn({ err, institutionId: run.institutionId }, 'descoberta de rotas falhou');
+      // Portal lento ou fora do ar: volta sozinha para a fila, com espera crescente (ADR 0020).
+      const delay = DISCOVERY_RETRY_DELAYS_MIN[run.attempt - 1];
+      if (delay !== undefined && isTransientDiscoveryFailure(message)) {
+        runsRepo.insert({
+          institutionId: run.institutionId,
+          requestedBy: run.requestedBy,
+          status: 'queued',
+          at: now(),
+          attempt: run.attempt + 1,
+          notBefore: new Date(now().getTime() + delay * 60_000),
+          error: message,
+        });
+        scheduleWake();
+      }
     } finally {
       for (const notify of [...waiters]) notify();
     }
@@ -234,6 +267,36 @@ export function createDiscoveryService(
     onError: (err) => logger.error({ err }, 'erro na fila da descoberta'),
     onClaimError: (err) => logger.error({ err }, 'erro ao buscar a próxima descoberta'),
   });
+
+  /** Acorda a fila na hora da próxima nova tentativa agendada. */
+  let wakeTimer: ReturnType<typeof setTimeout> | undefined;
+  function scheduleWake() {
+    if (wakeTimer) clearTimeout(wakeTimer);
+    wakeTimer = undefined;
+    if (stopping) return;
+    const at = runsRepo.nextScheduledAt();
+    if (!at) return;
+    const delay = at.getTime() - now().getTime();
+    // Já venceu: a fila pega quando houver vaga (o trabalhador busca a próxima ao terminar).
+    if (delay <= 0) {
+      pool.kick();
+      return;
+    }
+    wakeTimer = setTimeout(() => {
+      wakeTimer = undefined;
+      pool.kick();
+      scheduleWake();
+    }, delay);
+    wakeTimer.unref?.();
+  }
+
+  /** Nova tentativa agendada: o auditor pedir de novo faz ela sair já da fila. */
+  const releaseIfScheduled = (institutionId: number) => {
+    const run = runsRepo.latest([institutionId]).get(institutionId);
+    if (run?.status !== 'queued' || !run.notBefore) return false;
+    runsRepo.releaseScheduled(institutionId);
+    return true;
+  };
 
   /** Checagens comuns: instituição existe e está ativa, crawler configurado, nada em andamento. */
   const assertCanStart = (institutionId: number) => {
@@ -294,6 +357,11 @@ export function createDiscoveryService(
 
     /** Põe a instituição na fila; a descoberta roda em segundo plano. */
     start(institutionId: number, requestedBy: number | null = null): DiscoveryState {
+      if (releaseIfScheduled(institutionId)) {
+        pool.kick();
+        scheduleWake();
+        return stateOf(institutionId);
+      }
       assertCanStart(institutionId);
       enqueue(institutionId, requestedBy);
       pool.kick();
@@ -316,9 +384,11 @@ export function createDiscoveryService(
       );
       for (const id of institutionIds) {
         const run = latest.get(id);
-        if (active.has(id) && !(run && isDiscoveryActive(run.status))) enqueue(id, requestedBy);
+        if (!active.has(id) || releaseIfScheduled(id)) continue;
+        if (!(run && isDiscoveryActive(run.status))) enqueue(id, requestedBy);
       }
       pool.kick();
+      scheduleWake();
       return list(institutionIds);
     },
 
@@ -384,6 +454,7 @@ export function createDiscoveryService(
     resume() {
       runsRepo.resetInterrupted();
       pool.kick();
+      scheduleWake();
     },
 
     idle: () => pool.idle(),
@@ -391,6 +462,7 @@ export function createDiscoveryService(
     /** Encerra já (servidor): a rodada em execução recomeça na próxima inicialização. */
     close() {
       stopping = true;
+      if (wakeTimer) clearTimeout(wakeTimer);
     },
   };
 }

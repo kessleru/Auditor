@@ -21,6 +21,7 @@ export function ValidationActions({
   findingId,
   validation,
   validationNote,
+  validatedInBatch = false,
   label,
   onValidated,
 }: {
@@ -29,6 +30,7 @@ export function ValidationActions({
   findingId: number;
   validation: FindingValidation;
   validationNote: string | null;
+  validatedInBatch?: boolean;
   /** Complemento do nome acessível dos botões (ex.: título e seletor do problema). */
   label: string;
   onValidated?: () => void;
@@ -42,7 +44,9 @@ export function ValidationActions({
   return (
     <div className="flex w-full flex-col gap-2 border-t border-border pt-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Badge variant={status.variant}>{status.label}</Badge>
+        <Badge variant={status.variant}>
+          {validation === 'confirmed' && validatedInBatch ? 'Confirmado em lote' : status.label}
+        </Badge>
         {validation !== 'false_positive' ? (
           <>
             {validation !== 'confirmed' ? (

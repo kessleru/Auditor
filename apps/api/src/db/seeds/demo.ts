@@ -224,6 +224,7 @@ export async function exportDemo(
       ...page,
       functionKey: functionId === null ? null : (keyOf.get(functionId) ?? null),
       evaluatedAt: iso(page.evaluatedAt),
+      notBefore: iso(page.notBefore),
     })),
     findings: exportedFindings,
   };
@@ -413,6 +414,8 @@ export async function importDemo(
           routeId: routeIdOf.get(page.routeId) as number,
           functionId: fnId(functionKey),
           evaluatedAt: toDate(page.evaluatedAt),
+          // Demos antigas não trazem a nova tentativa automática (ADR 0020).
+          notBefore: page.notBefore ? toDate(page.notBefore) : null,
         })
         .returning({ id: collectionPages.id })
         .get();

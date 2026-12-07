@@ -4,7 +4,7 @@ import type {
   CollectionStatus,
   PageFunctionKey,
 } from '@auditoria-rf/contracts';
-import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, ne, or, sql } from 'drizzle-orm';
 import type { DB } from '../../db/client.js';
 import {
   collectionPages,
@@ -253,18 +253,51 @@ export function createCollectionsRepository(db: DB) {
       return row && flatten(row);
     },
 
-    queuedPages(collectionIds: readonly number[]): CollectionPageWithRoute[] {
+    /** Páginas na fila; com `readyAt`, só as que já podem sair (nova tentativa vencida). */
+    queuedPages(collectionIds: readonly number[], readyAt?: Date): CollectionPageWithRoute[] {
       if (collectionIds.length === 0) return [];
       return pagesWithRoute()
         .where(
           and(
             inArray(collectionPages.collectionId, [...collectionIds]),
             eq(collectionPages.status, 'queued'),
+            readyAt
+              ? or(isNull(collectionPages.notBefore), lte(collectionPages.notBefore, readyAt))
+              : undefined,
           ),
         )
         .orderBy(asc(collectionPages.collectionId), asc(collectionPages.id))
         .all()
         .map(flatten);
+    },
+
+    /** Páginas que falharam na coleta (candidatas à nova tentativa automática). */
+    failedPages(collectionId: number): CollectionPageWithRoute[] {
+      return pagesWithRoute()
+        .where(
+          and(eq(collectionPages.collectionId, collectionId), eq(collectionPages.status, 'failed')),
+        )
+        .orderBy(asc(collectionPages.id))
+        .all()
+        .map(flatten);
+    },
+
+    /** Quando a próxima nova tentativa agendada pode sair da fila; `null` sem nenhuma. */
+    nextScheduledPageAt(collectionIds: readonly number[]): Date | null {
+      if (collectionIds.length === 0) return null;
+      const row = db
+        .select({ notBefore: collectionPages.notBefore })
+        .from(collectionPages)
+        .where(
+          and(
+            inArray(collectionPages.collectionId, [...collectionIds]),
+            eq(collectionPages.status, 'queued'),
+            isNotNull(collectionPages.notBefore),
+          ),
+        )
+        .orderBy(asc(collectionPages.notBefore))
+        .get();
+      return row?.notBefore ?? null;
     },
 
     /** Marca a página como em execução só se ainda estiver na fila (reivindicação atômica). */

@@ -94,6 +94,40 @@ export function createAuditDraftsService(
       repo.delete(userId);
       return collection;
     },
+
+    /**
+     * Coleta só desta instituição, já revisada, sem esperar as outras do escopo. Ela sai do
+     * rascunho, que continua com as demais (e na próxima delas); sem nenhuma, o rascunho acaba.
+     */
+    startInstitution(userId: number, institutionId: number) {
+      const { scope } = requireDraft(userId);
+      const index = scope.institutionIds.indexOf(institutionId);
+      if (index < 0) {
+        throw new AppError(
+          422,
+          'NOT_IN_SCOPE',
+          'A instituição não está no escopo desta auditoria.',
+        );
+      }
+      const collection = collections.create(
+        { institutionIds: [institutionId], functions: scope.functions },
+        userId,
+      );
+      const remaining = scope.institutionIds.filter((id) => id !== institutionId);
+      if (remaining.length === 0) {
+        repo.delete(userId);
+        return collection;
+      }
+      const at = now();
+      repo.saveScope(userId, {
+        scope: { institutionIds: remaining, functions: scope.functions },
+        step: 'routes',
+        at,
+      });
+      const next = scope.institutionIds[index + 1] ?? remaining[0] ?? null;
+      repo.savePosition(userId, { step: 'routes', institutionId: next, at });
+      return collection;
+    },
   };
 }
 

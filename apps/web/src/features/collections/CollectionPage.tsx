@@ -36,6 +36,12 @@ const timeFormat = new Intl.DateTimeFormat('pt-BR', {
   timeZone: 'America/Sao_Paulo',
 });
 
+/** Próxima nova tentativa automática agendada entre as páginas (ADR 0020). */
+function nextRetry(pages: CollectedPage[]): string | null {
+  const times = pages.flatMap((p) => (p.status === 'queued' && p.retryAt ? [p.retryAt] : []));
+  return times.sort()[0] ?? null;
+}
+
 function institutionStatus(pages: CollectedPage[]): {
   label: string;
   variant: BadgeVariant;
@@ -44,6 +50,13 @@ function institutionStatus(pages: CollectedPage[]): {
   const failed = pages.filter((p) => p.status === 'failed');
   if (pages.some((p) => p.status === 'running'))
     return { label: 'Em análise', variant: 'inspection' };
+  const waiting = pages.filter((p) => p.status === 'queued');
+  const retryAt = nextRetry(pages);
+  if (retryAt && waiting.every((p) => p.retryAt))
+    return {
+      label: `Nova tentativa às ${timeFormat.format(new Date(retryAt))}`,
+      variant: 'moderate',
+    };
   if (pages.every((p) => p.status === 'queued')) return { label: 'Na fila', variant: 'neutral' };
   if (pages.some((p) => p.status === 'queued'))
     return {
@@ -144,6 +157,14 @@ export function CollectionPage() {
             <>
               <PageHeader title={title} documentTitle={`Coleta #${collection.id}`} meta={meta} />
 
+              {nextRetry(pages) ? (
+                <Note title="Algumas páginas não abriram; o sistema tenta de novo sozinho">
+                  {(() => {
+                    const n = pages.filter((p) => p.status === 'queued' && p.retryAt).length;
+                    return `${n} ${n === 1 ? 'página demorou' : 'páginas demoraram'} demais ou ${n === 1 ? 'teve' : 'tiveram'} erro de rede. Nova tentativa automática às ${timeFormat.format(new Date(nextRetry(pages) as string))}, com o mesmo método; pode fechar esta tela.`;
+                  })()}
+                </Note>
+              ) : null}
               {collection.status === 'queued' ? (
                 <Note>
                   Outra coleta está usando um dos domínios deste escopo. Esta começa assim que ela
