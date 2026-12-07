@@ -29,6 +29,11 @@ beforeAll(async () => {
     // Proteção contra robôs: o portal manda para um desafio noutro domínio.
     '/bloqueado': { status: 302, body: '', location: 'http://localhost:{port}/desafio' },
     '/desafio': '<!doctype html><html lang="en"><title>Challenge</title><h1>Are you human?</h1>',
+    // Barra de acessibilidade: o botão liga uma classe que corrige o contraste do texto cinza.
+    '/alto-contraste': `<!doctype html><html lang="pt-BR"><title>Portal</title>
+      <style>p{color:#aaa;background:#fff} .contraste p{color:#fff;background:#000}</style>
+      <body><main><h1>Portal</h1><button type="button" onclick="document.body.classList.toggle('contraste')">Alto contraste</button>
+      <p>Texto claro demais</p><p>Outro texto claro</p></main></body></html>`,
     // Aviso de cookies fixo no rodapé, por cima de um link sem nome que já está na janela.
     '/aviso-cookies': `<!doctype html><html lang="pt-BR"><title>Aviso</title><body style="height:3000px;margin:0">
       <main><h1>Portal</h1><a id="alvo" href="/x" style="position:absolute;top:640px;left:20px;width:200px;height:40px;background:#00ff00"></a></main>
@@ -178,6 +183,29 @@ describe('createPlaywrightAuditor', { timeout: 60_000 }, () => {
     if (!outcome.ok) throw new Error(outcome.error);
     expect(outcome.results.violations).toEqual([]);
     expect(countRules(outcome.results).passes).toBeGreaterThan(0);
+  });
+
+  it('acha o botão de alto contraste, clica e mede o contraste de novo', async () => {
+    const outcome = await auditor.audit(`${site.origin}/alto-contraste`);
+    if (!outcome.ok) throw new Error(outcome.error);
+    expect(outcome.highContrast).toMatchObject({
+      found: true,
+      control: 'Alto contraste',
+      controlFailsContrast: false,
+      changed: true,
+      before: 2,
+      violations: 0,
+      error: null,
+    });
+    expect(outcome.highContrast?.passes).toBeGreaterThan(0);
+    // A avaliação principal é a da página como ela abre.
+    expect(outcome.results.violations.map((v) => v.id)).toContain('color-contrast');
+  });
+
+  it('página sem botão de alto contraste fica registrada como não encontrado', async () => {
+    const outcome = await auditor.audit(`${site.origin}/conforme`);
+    if (!outcome.ok) throw new Error(outcome.error);
+    expect(outcome.highContrast).toMatchObject({ found: false, error: null });
   });
 
   it('erro HTTP vira falha com o status', async () => {

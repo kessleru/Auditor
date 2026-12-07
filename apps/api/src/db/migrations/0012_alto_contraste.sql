@@ -1,0 +1,1 @@
+ALTER TABLE `collection_pages` ADD `high_contrast_json` text;
