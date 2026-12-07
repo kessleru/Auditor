@@ -26,13 +26,25 @@ import {
 import { useSearchParams } from 'react-router';
 import { Badge, Button, cn, EmptyState, FindingPreview } from '../../components/ui';
 import { formatDate } from '../../lib/format';
-import { groupMarkers, HighContrastNote, PassesPanel } from './PageExtras';
+import {
+  ContrastFailures,
+  explainMissingName,
+  groupMarkers,
+  HighContrastNote,
+  PassesPanel,
+} from './PageExtras';
 
 // Visualizador de páginas (ADR 0018): a página salva na coleta num quadro isolado, com caixas
 // sobre os elementos reprovados; tudo o que se lê fica no painel ao lado, que é a forma acessível
 // de percorrer os mesmos problemas. O quadro e o painel conversam por postMessage.
 
 type LocateStatus = 'found' | 'tiny' | 'hidden' | 'page' | 'missing';
+interface FrameItem {
+  id: number;
+  selector: string;
+  severity: 'critical' | 'moderate';
+  number: number;
+}
 /** Tem caixa no quadro (mesmo que o elemento seja minúsculo). */
 const isMarked = (status: LocateStatus | undefined) => status === 'found' || status === 'tiny';
 
@@ -229,6 +241,33 @@ function PageBody({
   const stage = useRef<HTMLDivElement>(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [shownPass, setShownPass] = useState<PagePass | null>(null);
+  // Versão mostrada: a padrão (a avaliada) ou a do modo alto contraste do portal (ADR 0022).
+  const highContrast = page.highContrast;
+  const [mode, setMode] = useState<'default' | 'contrast'>('default');
+  const contrastMode = mode === 'contrast' && !!highContrast?.previewUrl;
+  const [contrastSelected, setContrastSelected] = useState<number | null>(null);
+  const [contrastStatuses, setContrastStatuses] = useState<Record<number, LocateStatus>>({});
+  const modeName = useId();
+  const markerItems = useMemo(
+    () =>
+      markers.map((m) => ({
+        id: m.findingId,
+        selector: m.selector,
+        severity: m.severity,
+        number: m.number,
+      })),
+    [markers],
+  );
+  const contrastItems = useMemo(
+    () =>
+      (highContrast?.failing ?? []).map((f, i) => ({
+        id: i + 1,
+        selector: f.selector,
+        severity: 'critical' as const,
+        number: i + 1,
+      })),
+    [highContrast?.failing],
+  );
   const groups = useMemo(() => groupMarkers(markers), [markers]);
   // Grupo aberto/fechado pelo auditor; sem escolha, abre o do problema escolhido (ou o único).
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
@@ -290,11 +329,50 @@ function PageBody({
         <div
           ref={stage}
           className={cn(
-            'grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(320px,380px)]',
+            'grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(340px,420px)]',
             fullscreen && 'h-screen overflow-hidden bg-canvas p-4',
           )}
         >
           <PageFrame
+            key={contrastMode ? 'contrast' : 'default'}
+            items={contrastMode ? contrastItems : markerItems}
+            selectedId={contrastMode ? contrastSelected : (selected?.findingId ?? null)}
+            modeControl={
+              highContrast?.previewUrl ? (
+                <fieldset className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <legend className="float-left mr-2 text-label font-medium text-text">
+                    Versão
+                  </legend>
+                  {(
+                    [
+                      ['default', 'Padrão'],
+                      ['contrast', 'Alto contraste do portal'],
+                    ] as const
+                  ).map(([value, label]) => (
+                    <label
+                      key={value}
+                      className="inline-flex min-h-6 items-center gap-1.5 text-label text-text"
+                    >
+                      <input
+                        type="radio"
+                        name={modeName}
+                        checked={mode === value}
+                        onChange={() => {
+                          setMode(value);
+                          setAnnouncement(
+                            value === 'contrast'
+                              ? `Mostrando a página no modo alto contraste: ${contrastItems.length} ${contrastItems.length === 1 ? 'elemento ainda reprovado' : 'elementos ainda reprovados'} em contraste.`
+                              : 'Mostrando a página padrão, a avaliada.',
+                          );
+                        }}
+                        className="size-4 accent-accent"
+                      />
+                      {label}
+                    </label>
+                  ))}
+                </fieldset>
+              ) : undefined
+            }
             fullscreen={fullscreen}
             onToggleFullscreen={
               typeof document !== 'undefined' && document.fullscreenEnabled
@@ -303,14 +381,17 @@ function PageBody({
             }
             viewer={viewer}
             page={page}
-            previewUrl={page.previewUrl}
-            selected={selected}
-            onResolved={setStatuses}
+            previewUrl={contrastMode ? highContrast!.previewUrl! : page.previewUrl}
+            onResolved={contrastMode ? setContrastStatuses : setStatuses}
             onFrameSelect={(id) => {
+              if (contrastMode) {
+                setContrastSelected(id);
+                return;
+              }
               const marker = markers.find((m) => m.findingId === id);
               if (marker) select(marker, { fromFrame: true });
             }}
-            passSelectors={shownPass?.nodes.map((n) => n.selector) ?? null}
+            passSelectors={contrastMode ? null : (shownPass?.nodes.map((n) => n.selector) ?? null)}
             onPassesResolved={(shown) =>
               shownPass &&
               setAnnouncement(
@@ -328,10 +409,25 @@ function PageBody({
               fullscreen ? 'max-h-full overflow-y-auto' : 'lg:max-h-[calc(70vh+3.5rem)]',
             )}
           >
-            <Heading id={listHeadingId} className="text-section text-text">
+            {contrastMode && highContrast ? (
+              <ContrastFailures
+                headingId={listHeadingId}
+                Heading={Heading}
+                failing={highContrast.failing}
+                total={highContrast.violations}
+                statuses={contrastStatuses}
+                selected={contrastSelected}
+                onSelect={setContrastSelected}
+              />
+            ) : null}
+            <Heading
+              id={contrastMode ? undefined : listHeadingId}
+              hidden={contrastMode}
+              className="text-section text-text"
+            >
               Problemas nesta página ({markers.length})
             </Heading>
-            {selected ? (
+            {contrastMode ? null : selected ? (
               <MarkerDetails
                 marker={selected}
                 total={markers.length}
@@ -352,7 +448,7 @@ function PageBody({
               </p>
             ) : null}
 
-            {markers.length === 0 ? (
+            {contrastMode ? null : markers.length === 0 ? (
               <p className="text-body text-text-muted">
                 {viewer.scope === 'confirmed'
                   ? 'Nenhum problema confirmado nesta página.'
@@ -465,12 +561,14 @@ function PageBody({
               </div>
             )}
             <HighContrastNote result={page.highContrast} />
-            <PassesPanel
-              passesUrl={page.passesUrl}
-              shownRule={shownPass?.ruleId ?? null}
-              onShow={setShownPass}
-              Heading={SubHeading}
-            />
+            {contrastMode ? null : (
+              <PassesPanel
+                passesUrl={page.passesUrl}
+                shownRule={shownPass?.ruleId ?? null}
+                onShow={setShownPass}
+                Heading={SubHeading}
+              />
+            )}
           </aside>
         </div>
       ) : (
@@ -525,6 +623,12 @@ function MarkerDetails({
         {marker.template ? <Badge variant="partial">Problema de template</Badge> : null}
       </div>
       <p className="text-body text-text">{marker.description}</p>
+      {explainMissingName(marker.ruleId, marker.htmlSnippet) ? (
+        <p className="rounded-md bg-muted p-2.5 text-label text-text">
+          <span className="font-medium">Por que o axe diz isso: </span>
+          {explainMissingName(marker.ruleId, marker.htmlSnippet)}
+        </p>
+      ) : null}
       {status && status !== 'found' ? (
         <p className="rounded-md bg-muted p-3 text-label text-text">{locateText[status]}</p>
       ) : null}
@@ -545,6 +649,25 @@ function MarkerDetails({
             evidence: marker.evidence,
           }}
         />
+      ) : null}
+      {marker.screenshotUrl ? (
+        <details className="rounded-md border border-border">
+          <summary className="min-h-9 cursor-pointer px-2.5 py-2 text-label font-medium text-text">
+            Foto tirada na coleta (com os scripts do portal)
+          </summary>
+          <div className="flex flex-col gap-1.5 border-t border-border p-2.5">
+            <p className="text-label text-text-muted">
+              A página ao lado roda sem os scripts do portal; se a caixa parece vazia, a foto mostra
+              o elemento como o navegador da coleta viu.
+            </p>
+            <img
+              src={marker.screenshotUrl}
+              alt={`Foto do elemento do problema ${marker.number} no portal, destacado por um contorno vermelho`}
+              loading="lazy"
+              className="max-h-72 w-fit max-w-full rounded-md border border-border bg-muted object-contain"
+            />
+          </div>
+        </details>
       ) : null}
       <div className="flex flex-col gap-1">
         <p className="text-label font-medium text-text">Código do elemento</p>
@@ -591,14 +714,21 @@ function PageFrame({
   viewer,
   page,
   previewUrl,
-  selected,
   onResolved,
   onFrameSelect,
   fullscreen,
   onToggleFullscreen,
   passSelectors,
   onPassesResolved,
+  items,
+  selectedId,
+  modeControl,
 }: {
+  /** Caixas a desenhar (achados da página, ou os reprovados no modo alto contraste). */
+  items: FrameItem[];
+  selectedId: number | null;
+  /** Escolha entre a página padrão e a do modo alto contraste, na barra do quadro. */
+  modeControl?: ReactNode;
   /** Elementos aprovados a marcar em verde (`null`: nenhum). */
   passSelectors: string[] | null;
   onPassesResolved: (shown: number) => void;
@@ -608,7 +738,6 @@ function PageFrame({
   viewer: PageViewerData;
   page: PageViewerPage;
   previewUrl: string;
-  selected: PageViewerMarker | null;
   onResolved: (statuses: Record<number, LocateStatus>) => void;
   onFrameSelect: (findingId: number) => void;
 }) {
@@ -622,17 +751,6 @@ function PageFrame({
   const showAllId = useId();
   const { width: vw } = viewer.viewport;
   const scale = fit && size.width > 0 ? Math.min(1, size.width / vw) : 1;
-
-  const items = useMemo(
-    () =>
-      page.markers.map((m) => ({
-        id: m.findingId,
-        selector: m.selector,
-        severity: m.severity,
-        number: m.number,
-      })),
-    [page.markers],
-  );
 
   const post = useCallback((message: Record<string, unknown>) => {
     frameRef.current?.contentWindow?.postMessage({ source: TO_FRAME, ...message }, '*');
@@ -679,8 +797,8 @@ function PageFrame({
   }, [ready, passSelectors, post]);
 
   useEffect(() => {
-    if (ready) post({ type: 'select', id: selected?.findingId ?? null });
-  }, [ready, selected?.findingId, post]);
+    if (ready) post({ type: 'select', id: selectedId });
+  }, [ready, selectedId, post]);
 
   useEffect(() => {
     if (ready) post({ type: 'show', all: showAll });
@@ -689,6 +807,7 @@ function PageFrame({
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+        {modeControl}
         <fieldset className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <legend className="float-left mr-2 text-label font-medium text-text">Tamanho</legend>
           {[

@@ -4,6 +4,7 @@ import { formatDate } from '../../lib/format';
 import { Breadcrumb } from '../results/Breadcrumb';
 import { QueryState } from '../results/QueryState';
 import { useCollectionPages } from './api';
+import { ValidationActions } from '../inspection/ValidationActions';
 import { PageViewer } from './PageViewer';
 
 /** Auditor: as páginas de um portal numa coleta, com todos os achados marcados. */
@@ -44,7 +45,21 @@ export function CollectionPagesPage() {
                 : []),
             ]}
           />
-          <PageViewer viewer={viewer} />
+          <PageViewer
+            viewer={viewer}
+            // Validar aqui ou na inspeção dá no mesmo: a decisão vale para o problema inteiro.
+            renderActions={(marker) => (
+              <ValidationActions
+                key={marker.findingId}
+                collectionId={collectionId}
+                institutionId={institutionId}
+                findingId={marker.findingId}
+                validation={marker.validation}
+                validationNote={marker.validationNote}
+                label={`${marker.title} (${marker.selector})`}
+              />
+            )}
+          />
         </Page>
       )}
     </QueryState>

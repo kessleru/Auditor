@@ -352,4 +352,109 @@ describe('visualizador de páginas', () => {
     expect(note.textContent).toContain('O próprio botão reprova em contraste');
     await expectNoAxeViolations(container);
   });
+
+  it('alterna entre a página padrão e a do modo alto contraste, com os reprovados marcados', async () => {
+    const withContrast: PageViewer = {
+      ...viewer,
+      scope: 'all',
+      pages: [
+        {
+          ...viewer.pages[0]!,
+          highContrast: {
+            found: true,
+            control: 'Alto contraste',
+            controlFailsContrast: false,
+            changed: true,
+            before: 5,
+            violations: 1,
+            passes: 80,
+            incomplete: 0,
+            failing: [{ selector: 'a.rodape', html: '<a class="rodape">Contato</a>' }],
+            error: null,
+            previewUrl: '/api/v1/pages/101/preview?modo=alto-contraste',
+          },
+        },
+        viewer.pages[1]!,
+      ],
+    };
+    stubApi(null, {
+      routes: { ...publicRoutes, 'GET /public/institutions/1/pages': withContrast },
+    });
+    const { container } = renderRoute('/instituicoes/1/paginas');
+    await screen.findByRole('heading', { name: 'Problemas nesta página (2)' });
+    await userEvent.click(screen.getByRole('radio', { name: 'Alto contraste do portal' }));
+    const frame = container.querySelector('iframe')!;
+    expect(frame.getAttribute('src')).toBe('/api/v1/pages/101/preview?modo=alto-contraste');
+    const post = vi.spyOn(frame.contentWindow!, 'postMessage');
+    fromFrame({ type: 'ready' });
+    expect(post).toHaveBeenCalledWith(
+      {
+        source: 'auditoria-rf',
+        type: 'markers',
+        items: [{ id: 1, selector: 'a.rodape', severity: 'critical', number: 1 }],
+      },
+      '*',
+    );
+    expect(
+      screen.getByRole('heading', { name: 'Ainda reprovados no alto contraste (1)' }),
+    ).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: '1. <a> Contato' }));
+    expect(post).toHaveBeenLastCalledWith({ source: 'auditoria-rf', type: 'select', id: 1 }, '*');
+    await expectNoAxeViolations(container);
+
+    await userEvent.click(screen.getByRole('radio', { name: 'Padrão' }));
+    expect(container.querySelector('iframe')!.getAttribute('src')).toBe(
+      '/api/v1/pages/101/preview',
+    );
+  });
+
+  it('link sem nome: explica o motivo e mostra a foto da coleta', async () => {
+    const linkViewer: PageViewer = {
+      ...viewer,
+      pages: [
+        {
+          ...viewer.pages[0]!,
+          markers: [
+            marker({
+              ruleId: 'link-name',
+              title: 'Os links devem ter texto discernível',
+              htmlSnippet: '<a href="/noticias" class="btn"><img src="mais-noticias.png"></a>',
+              screenshotUrl: '/api/v1/findings/10/screenshot',
+            }),
+          ],
+        },
+        viewer.pages[1]!,
+      ],
+    };
+    stubApi(null, { routes: { ...publicRoutes, 'GET /public/institutions/1/pages': linkViewer } });
+    const { container } = renderRoute('/instituicoes/1/paginas?achado=10');
+    expect(await screen.findByText(/é só uma imagem sem texto alternativo/)).toBeTruthy();
+    expect(screen.getByText('Foto tirada na coleta (com os scripts do portal)')).toBeTruthy();
+    await expectNoAxeViolations(container);
+  });
+
+  it('nas páginas da coleta, o auditor confirma ou marca falso positivo no próprio painel', async () => {
+    stubApi(
+      { id: 1, email: 'a@iftm.edu.br', name: 'Auditora' },
+      {
+        routes: {
+          ...publicRoutes,
+          'GET /collections/7/institutions/1/pages': {
+            ...viewer,
+            scope: 'all',
+            pages: viewer.pages.map((p) => ({
+              ...p,
+              markers: p.markers.map((m) => ({ ...m, validation: 'pending' })),
+            })),
+          },
+        },
+      },
+    );
+    renderRoute('/coletas/7/instituicoes/1/paginas?achado=10');
+    expect(
+      await screen.findByRole('button', {
+        name: 'Marcar como falso positivo: As imagens devem ter texto alternativo (img.logo)',
+      }),
+    ).toBeTruthy();
+  });
 });
