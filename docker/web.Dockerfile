@@ -20,6 +20,9 @@ ENV APP_VERSION=$APP_VERSION
 RUN npm run build --workspace @auditoria-rf/contracts && npm run build --workspace @auditoria-rf/web
 
 FROM nginx:1.29-alpine
+# Versão do código desta imagem: o `auditoria.sh atualizar` compara com a da pasta.
+ARG APP_VERSION=
+LABEL auditoria.versao=$APP_VERSION
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY docker/security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY --from=build /app/apps/web/dist /usr/share/nginx/html

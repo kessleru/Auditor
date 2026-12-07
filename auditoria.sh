@@ -32,9 +32,13 @@ info() { printf '%s==>%s %s\n' "$VERDE" "$FIM" "$*"; }
 aviso() { printf '%s!!%s %s\n' "$AMARELO" "$FIM" "$*" >&2; }
 erro() { printf '%sErro:%s %s\n' "$VERMELHO" "$FIM" "$*" >&2; exit 1; }
 
+versao_codigo() { git -C "$RAIZ" log -1 --format='%h de %cd' --date=format:'%d/%m/%Y' 2>/dev/null || true; }
+versao_imagem() {
+  docker image inspect auditoria-rf-web:local --format '{{index .Config.Labels "auditoria.versao"}}' 2>/dev/null || true
+}
 dc() {
   # Versão do código na hora do build, para o rodapé da plataforma.
-  AUDITORIA_VERSAO="$(git -C "$RAIZ" log -1 --format='%h de %cd' --date=format:'%d/%m/%Y' 2>/dev/null || true)"
+  AUDITORIA_VERSAO="$(versao_codigo)"
   export AUDITORIA_VERSAO
   docker compose -f "$COMPOSE_FILE" "$@"
 }
@@ -169,13 +173,18 @@ Desfaça com: git -C \"$RAIZ\" checkout -- .   (descarta essas alterações)"
     local novas
     novas="$(g rev-list --count "HEAD..origin/$RAMO")"
     if [ "$novas" -eq 0 ]; then
-      info "Já está na versão mais nova. $(versao)"
-      return 0
+      # O código pode já estar novo (ex.: git pull à mão) com o sistema ainda rodando o antigo.
+      if [ -n "$(versao_imagem)" ] && [ "$(versao_imagem)" = "$(versao_codigo)" ]; then
+        info "Já está na versão mais nova. $(versao)"
+        return 0
+      fi
+      info "O código já é o mais novo, mas o sistema em uso é de antes. Montando de novo..."
+    else
+      info "$novas mudança(s) nova(s):"
+      g log --format='   - %s' "HEAD..origin/$RAMO" | head -n 20
     fi
-    info "$novas mudança(s) nova(s):"
-    g log --format='   - %s' "HEAD..origin/$RAMO" | head -n 20
 
-    if [ "$(versoes_motor HEAD)" != "$(versoes_motor "origin/$RAMO")" ]; then
+    if [ "$novas" -gt 0 ] && [ "$(versoes_motor HEAD)" != "$(versoes_motor "origin/$RAMO")" ]; then
       aviso "ATENÇÃO: esta atualização troca a versão do motor de auditoria (axe-core/Playwright):"
       diff <(versoes_motor HEAD) <(versoes_motor "origin/$RAMO") | grep '^[<>]' | sed 's/^</   antes:/; s/^>/   depois:/' >&2 || true
       aviso "Durante o período de coleta isso não pode acontecer (coletas deixam de ser comparáveis)."
@@ -188,7 +197,7 @@ Desfaça com: git -C \"$RAIZ\" checkout -- .   (descarta essas alterações)"
       info "Backup do banco e dos snapshots antes de atualizar..."
       dc run --rm --no-deps -T api node apps/api/dist/cli/backup.js --out /app/data/backups
     fi
-    g merge -q --ff-only "origin/$RAMO"
+    [ "$novas" -eq 0 ] || g merge -q --ff-only "origin/$RAMO"
   fi
 
   preparar
