@@ -48,3 +48,11 @@ lista longa demais.
 - Botão só com ícone, sem texto, `alt`, `title` ou `aria-label`, não é encontrado.
 - Se o botão leva para outra página do mesmo domínio, a medição é dessa página. O painel avisa
   quando o clique não mudou a aparência, para conferir à mão.
+
+## Adendo (07/12/2026): ver a página no modo alto contraste
+
+A coleta também grava o HTML da página já no modo alto contraste
+(`<coleta>/<página>.alto-contraste.html.gz`, fora do JSON do banco). O visualizador do auditor ganha
+a escolha "Versão: Padrão / Alto contraste do portal". No modo alto contraste, as caixas marcam os
+elementos que continuam reprovados (até 50), e a lista do painel troca para eles. É só para o
+auditor e não entra na conformidade nem na validação. Coletas anteriores não têm essa versão.
