@@ -307,7 +307,7 @@ Observações:
 
 ### 3.2 Auditoria automatizada
 
-1. Playwright Chromium, viewport 1280×800, `waitUntil: 'networkidle'` com timeout de 30 s; uma tentativa extra em caso de falha de rede.
+1. Playwright Chromium, viewport 1280×800, `waitUntil: 'networkidle'` com timeout de 30 s (com recuo para `load` quando a rede nunca fica ociosa e animações congeladas no estado final: ADR 0023); uma tentativa extra em caso de falha de rede.
 2. `new AxeBuilder({ page }).withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa'])`.
 3. Salvar **passes, violations, incomplete e inapplicable** — os quatro, não só violations.
 4. Registrar por coleta a **versão do axe-core e do navegador** (reprodutibilidade). As versões ficam **congeladas** durante o período da pesquisa (ver 1.2); se uma atualização for inevitável, ela abre um novo ciclo de coletas, que não é comparado diretamente com o anterior.

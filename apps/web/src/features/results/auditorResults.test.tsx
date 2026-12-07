@@ -118,6 +118,12 @@ describe('detalhe do auditor (4.3)', () => {
     expect(screen.getAllByRole('article')).toHaveLength(3);
     expect(screen.getByText('Validação pendente')).toBeTruthy();
   });
+
+  it('a evolução da conformidade oferece coletar o portal de novo', async () => {
+    renderRoute('/painel/instituicoes/1');
+    const evolution = await screen.findByRole('region', { name: 'Evolução da conformidade' });
+    expect(within(evolution).getByRole('button', { name: 'Coletar IFTM de novo' })).toBeTruthy();
+  });
 });
 
 describe('indicadores da pesquisa', () => {

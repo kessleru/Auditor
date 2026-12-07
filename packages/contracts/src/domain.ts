@@ -66,6 +66,10 @@ export const pageFailureKinds = [
   'off_domain',
   'network',
   'not_html',
+  'challenge',
+  'login',
+  'soft_404',
+  'empty',
   'tool',
   'other',
 ] as const;
@@ -77,6 +81,10 @@ export const pageFailureKindLabels: Record<PageFailureKind, string> = {
   off_domain: 'Fora do domínio (proteção contra robôs)',
   network: 'Servidor inacessível',
   not_html: 'Não é página HTML',
+  challenge: 'Desafio antirrobô no próprio portal',
+  login: 'Exige login (área autenticada)',
+  soft_404: 'Página inexistente (404 disfarçado)',
+  empty: 'Página sem conteúdo',
   tool: 'Falha da ferramenta',
   other: 'Outro motivo',
 };
@@ -100,7 +108,8 @@ const BLOCKING_STATUSES = new Set([401, 403, 429]);
 
 /** Motivo público da falha de uma página, a partir do motivo agrupado e do status HTTP. */
 export function noDataReasonOf(kind: PageFailureKind, httpStatus: number | null): NoDataReason {
-  if (kind === 'off_domain') return 'blocked';
+  if (kind === 'off_domain' || kind === 'challenge') return 'blocked';
+  if (kind === 'soft_404') return 'unavailable';
   if (kind === 'http') {
     if (httpStatus !== null && BLOCKING_STATUSES.has(httpStatus)) return 'blocked';
     return 'unavailable';

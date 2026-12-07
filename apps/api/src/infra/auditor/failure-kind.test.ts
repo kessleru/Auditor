@@ -2,10 +2,23 @@ import { errors } from 'playwright';
 import { describe, expect, it } from 'vitest';
 import { classifyFailure } from '@auditoria-rf/contracts';
 import { describeFailure, offDomainReason } from './page-auditor.js';
+import { unusablePageReason } from './page-checks.js';
 
 // O classificador fica em contracts; este teste amarra cada mensagem que o motor grava ao grupo.
 
 const described = (message: string) => describeFailure(new Error(message), 30_000);
+
+const facts = {
+  title: 'Portal',
+  h1: 'Portal',
+  text: 'Notícias',
+  textLength: 3000,
+  media: 3,
+  passwordFields: 0,
+  challengeMarkup: false,
+};
+const unusable = (over: Partial<typeof facts>, finalUrl = 'https://if.edu.br/ingresso') =>
+  unusablePageReason({ ...facts, ...over }, 'https://if.edu.br/ingresso', finalUrl);
 
 describe('classifyFailure', () => {
   it.each([
@@ -45,6 +58,16 @@ describe('classifyFailure', () => {
       ),
       null,
       'tool',
+    ],
+    // Página aberta que não é o conteúdo do portal (ADR 0023).
+    [unusable({ title: 'Just a moment...' }), 200, 'challenge'],
+    [unusable({}, 'https://if.edu.br/cas/login?service=x'), 200, 'login'],
+    [unusable({ h1: 'Página não encontrada' }), 200, 'soft_404'],
+    [unusable({ textLength: 0, text: '', media: 0 }), 200, 'empty'],
+    [
+      'A análise da página passou de 150 s e foi interrompida (página muito grande ou travada por script).',
+      null,
+      'other',
     ],
     // Coletas antigas gravavam a mensagem do Playwright como veio.
     ['page.goto: Timeout 30000ms exceeded.', null, 'timeout'],

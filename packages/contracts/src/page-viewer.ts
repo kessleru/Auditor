@@ -46,6 +46,10 @@ export const highContrastSchema = z.object({
   incomplete: z.number().int().nonnegative(),
   failing: z.array(z.object({ selector: z.string(), html: z.string() })),
   error: z.string().nullable(),
+  /** Pelo nome e visível; pelo nome, escondido num menu (acionado por script); ou só pela classe. */
+  detection: z.enum(['name', 'hidden', 'attribute']).optional(),
+  /** O modo usa filtro CSS (ex.: `invert`), que o axe não considera ao calcular contraste. */
+  usesFilter: z.boolean().optional(),
 });
 export type HighContrast = z.infer<typeof highContrastSchema>;
 

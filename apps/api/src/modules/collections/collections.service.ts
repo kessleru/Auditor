@@ -307,6 +307,7 @@ export function createCollectionsService({
             inapplicableCount: counts.inapplicable,
             evaluatedAt: now(),
             loadTimeMs: outcome.loadTimeMs,
+            loadState: outcome.loadState ?? null,
             highContrastJson: outcome.highContrast ? JSON.stringify(outcome.highContrast) : null,
           });
           return repo.insertFindings(page.id, drafts);

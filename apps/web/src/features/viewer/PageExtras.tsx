@@ -187,11 +187,28 @@ export function HighContrastNote({ result }: { result: HighContrast | null }) {
       ) : (
         <>
           <p className="text-label text-text">
-            Botão &quot;{result.control}&quot; encontrado e clicado. Contraste insuficiente:{' '}
-            {elementsText(result.before)} na página normal, {elementsText(result.violations)} no
-            modo alto contraste ({result.passes} aprovados
+            Botão &quot;{result.control ?? 'sem nome'}&quot; encontrado e acionado. Contraste
+            insuficiente: {elementsText(result.before)} na página normal,{' '}
+            {elementsText(result.violations)} no modo alto contraste ({result.passes} aprovados
             {result.incomplete ? `, ${result.incomplete} a conferir` : ''}).
           </p>
+          {result.detection === 'hidden' ? (
+            <p className="text-label text-text-muted">
+              O botão estava escondido (menu fechado) e foi acionado por script.
+            </p>
+          ) : result.detection === 'attribute' ? (
+            <p className="text-label text-text">
+              O controle não tem nome: foi achado só pela classe ou id &quot;contraste&quot;.
+              Confira à mão se é mesmo o alto contraste (e note que, sem nome, o leitor de tela não
+              o anuncia).
+            </p>
+          ) : null}
+          {result.usesFilter ? (
+            <p className="text-label text-text">
+              O modo usa filtro de cor (inversão). O axe não considera filtros ao calcular
+              contraste, então os números acima podem não refletir o que se vê: confira à mão.
+            </p>
+          ) : null}
           {!result.changed ? (
             <p className="text-label text-text-muted">
               O clique não mudou a aparência da página: confira à mão se o modo funciona.

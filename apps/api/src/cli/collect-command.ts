@@ -112,6 +112,11 @@ export async function runCollect(
       `Carregamento: mediana ${formatSeconds(medianMs)}, máximo ${formatSeconds(maxMs)} (${measured} página(s)).`,
     );
   }
+  if (reliability.loadFallback > 0) {
+    print(
+      `Avaliadas sem rede ociosa (recuo para o evento load): ${reliability.loadFallback} página(s).`,
+    );
+  }
 
   const report = services.reports.summarizeCollection(finished.id, finished.scope);
   if (report.institutions.length > 1) {
