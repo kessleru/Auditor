@@ -25,11 +25,21 @@
 ./auditoria.sh parar      # para; o banco SQLite e os snapshots ficam em data/
 ```
 
-Também: `logs`, `status`, `backup` (em `data/backups`), `atualizar` (remonta após um `git pull`) e `limpar` (apaga as imagens, não os dados). Outra porta: `AUDITORIA_PORTA=9090 ./auditoria.sh`. O banco nasce sozinho em `data/auditoria.sqlite` na primeira subida, já com as funções de página, as tarefas-alvo e a Rede Federal. Depois de montado, sobe sem internet.
+Também: `logs`, `status`, `backup` (em `data/backups`), `versao` e `limpar` (apaga as imagens, não os dados). Outra porta: `AUDITORIA_PORTA=9090 ./auditoria.sh`. O banco nasce sozinho em `data/auditoria.sqlite` na primeira subida, já com as funções de página, as tarefas-alvo e a Rede Federal. Depois de montado, sobe sem internet.
 
 Pré-requisito no Linux Mint/Ubuntu: `sudo apt install docker.io docker-compose-v2` e `sudo usermod -aG docker $USER` (depois saia da sessão e entre de novo). O contêiner grava em `data/` com o seu usuário, e o site só fica acessível no próprio computador (`127.0.0.1`).
 
 Para levar só a versão Linux para outra máquina, sem o `.exe`, documentação nem testes: `./scripts/pacote-linux.sh` gera `auditoria-rf-linux.tar.gz` a partir do último commit (nunca leva `.env` nem `data/`).
+
+### Atualizar sem baixar o zip de novo
+
+```bash
+./auditoria.sh atualizar
+```
+
+Baixa só o que mudou no GitHub (`main`), faz backup do banco antes, remonta as imagens e sobe de novo. `data/` e `.env` ficam intactos. Se a pasta veio de um zip, na primeira vez ela é ligada ao repositório. Se a atualização trocar a versão do axe-core ou do Playwright, o script avisa e pergunta antes (regra do período de coleta). Ao subir, `./auditoria.sh` avisa quando há versão nova.
+
+O repositório é privado: na primeira vez, entre no GitHub com `sudo apt install gh` (instala a ferramenta do GitHub), `gh auth login` (entra na conta) e `gh auth setup-git` (deixa o `git` usar esse login).
 
 ## Windows: abrindo sem linha de comando
 
