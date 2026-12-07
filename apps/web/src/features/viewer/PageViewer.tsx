@@ -23,14 +23,17 @@ import { formatDate } from '../../lib/format';
 // sobre os elementos reprovados; tudo o que se lê fica no painel ao lado, que é a forma acessível
 // de percorrer os mesmos problemas. O quadro e o painel conversam por postMessage.
 
-type LocateStatus = 'found' | 'hidden' | 'page' | 'missing';
+type LocateStatus = 'found' | 'tiny' | 'hidden' | 'page' | 'missing';
+/** Tem caixa no quadro (mesmo que o elemento seja minúsculo). */
+const isMarked = (status: LocateStatus | undefined) => status === 'found' || status === 'tiny';
 
 const FROM_FRAME = 'auditoria-rf-preview';
 const TO_FRAME = 'auditoria-rf';
 
 const locateText: Record<Exclude<LocateStatus, 'found'>, string> = {
+  tiny: 'O elemento quase não aparece na tela (mede poucos pixels), por isso a caixa é estreita. Costuma ser um link ou botão vazio: o teclado e o leitor de tela chegam nele, mas não há nada para ver nem um nome para ouvir.',
   hidden:
-    'O elemento existe na página, mas não ocupa espaço na tela (está oculto ou tem tamanho zero): não há área para marcar.',
+    'O elemento existe no código da página, mas não ocupa espaço na tela (tamanho zero), então não há área para marcar. Mesmo invisível, ele continua no que o leitor de tela lê e, se for link ou botão, recebe o foco do teclado; por isso o axe o conta.',
   page: 'É um problema da página como um todo (por exemplo, o idioma ou o título do documento): não há área para marcar.',
   missing:
     'Não foi possível localizar o elemento na página salva. Ele pode estar dentro de um quadro incorporado ou ter sido criado depois do carregamento.',
@@ -347,7 +350,7 @@ function PageBody({
                           elementSummary(marker.htmlSnippet),
                           marker.severity === 'critical' ? 'Crítico' : 'Moderado',
                           marker.validation === 'false_positive' ? 'Falso positivo' : null,
-                          statuses[marker.findingId] && statuses[marker.findingId] !== 'found'
+                          statuses[marker.findingId] && !isMarked(statuses[marker.findingId])
                             ? 'sem marcação'
                             : null,
                         ]
@@ -380,8 +383,7 @@ function PageBody({
                             {marker.validation === 'false_positive' ? (
                               <Badge variant="neutral">Falso positivo</Badge>
                             ) : null}
-                            {statuses[marker.findingId] &&
-                            statuses[marker.findingId] !== 'found' ? (
+                            {statuses[marker.findingId] && !isMarked(statuses[marker.findingId]) ? (
                               <span className="text-label text-text-muted">sem marcação</span>
                             ) : null}
                           </span>
