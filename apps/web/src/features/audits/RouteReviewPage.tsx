@@ -12,6 +12,7 @@ import {
   ButtonLink,
   EmptyState,
   ErrorState,
+  Note,
   PageTitle,
   Stepper,
 } from '../../components/ui';
@@ -28,7 +29,7 @@ import {
   useStartDiscovery,
 } from './api';
 import { DiscoveredRoutes } from './DiscoveredRoutes';
-import { progressText } from './draftParts';
+import { progressText, retryText } from './draftParts';
 import { FunctionReviewItem } from './FunctionReviewItem';
 import { displayUrl } from './routeLabels';
 
@@ -161,11 +162,15 @@ export function RouteReviewPage() {
   // A função decidida sai de uma lista e entra na outra: o botão que tinha o foco some.
   const focusProgress = () => requestAnimationFrame(() => progressRef.current?.focus());
 
-  const runningText = running
-    ? discovery.data?.status === 'queued'
-      ? 'Descoberta na fila: começa quando outra instituição terminar.'
-      : progressText(discovery.data?.progress ?? null)
-    : null;
+  // Nova tentativa agendada: o botão pede para rodar já.
+  const scheduled = Boolean(discovery.data?.retryAt);
+  const runningText = scheduled
+    ? null
+    : running
+      ? discovery.data?.status === 'queued'
+        ? 'Descoberta na fila: começa quando outra instituição terminar.'
+        : progressText(discovery.data?.progress ?? null)
+      : null;
   const discoveryText = runningText
     ? `${runningText} Há um intervalo de 1,5 s entre requisições; pode levar alguns minutos, e dá para sair desta tela.`
     : summary
@@ -245,6 +250,11 @@ export function RouteReviewPage() {
         </p>
       </div>
 
+      {discovery.data?.retryAt ? (
+        <Note title="O portal não respondeu; o sistema vai tentar de novo sozinho">
+          {retryText(discovery.data)} Pode sair desta tela. Última falha: {discovery.data.error}
+        </Note>
+      ) : null}
       {discovery.data?.status === 'failed' ? (
         <div role="alert">
           <ErrorState title="A descoberta falhou" description={discovery.data.error ?? undefined} />
@@ -318,13 +328,15 @@ export function RouteReviewPage() {
                 <Button
                   variant="secondary"
                   onClick={() => start.mutate()}
-                  disabled={running || start.isPending}
+                  disabled={(running && !scheduled) || start.isPending}
                 >
-                  {running
-                    ? discovery.data?.status === 'queued'
-                      ? 'Na fila…'
-                      : 'Descobrindo…'
-                    : 'Descobrir de novo'}
+                  {scheduled
+                    ? 'Tentar agora'
+                    : running
+                      ? discovery.data?.status === 'queued'
+                        ? 'Na fila…'
+                        : 'Descobrindo…'
+                      : 'Descobrir de novo'}
                 </Button>
               </div>
 

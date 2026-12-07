@@ -70,6 +70,10 @@ export const collectionPageSchema = z.object({
   evaluatedAt: z.string().nullable(),
   /** Tempo até o evento `load` da página, medido pelo navegador (Navigation Timing), em ms. */
   loadTimeMs: z.number().int().nullable(),
+  /** Tentativa da página (1 = a primeira; depois, novas tentativas automáticas). */
+  attempt: z.number().int(),
+  /** Nova tentativa automática agendada para este momento; `null` fora disso. */
+  retryAt: z.string().nullable(),
 });
 export type CollectionPage = z.infer<typeof collectionPageSchema>;
 
@@ -124,6 +128,12 @@ export const collectionEventSchema = z.discriminatedUnion('type', [
     page: collectionPageSchema,
     progress: collectionProgressSchema,
   }),
+  /** Página que falhou por motivo passageiro voltou para a fila, para mais tarde (ADR 0020). */
+  z.object({
+    type: z.literal('page-retry-scheduled'),
+    page: collectionPageSchema,
+    progress: collectionProgressSchema,
+  }),
   z.object({
     type: z.literal('collection-finished'),
     status: z.enum(collectionStatuses),
@@ -135,5 +145,6 @@ export const collectionEventTypes = [
   'page-started',
   'page-done',
   'page-failed',
+  'page-retry-scheduled',
   'collection-finished',
 ] as const;

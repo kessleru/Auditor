@@ -50,8 +50,19 @@ function institutionA() {
   });
 }
 
-async function setup(auditor: PageAuditor | null, concurrency = 2) {
-  const app = createApp({ db, auditor, discover: null, snapshotsDir: snapshots.dir, concurrency });
+async function setup(
+  auditor: PageAuditor | null,
+  concurrency = 2,
+  pageRetryDelaysMs?: readonly number[],
+) {
+  const app = createApp({
+    db,
+    auditor,
+    discover: null,
+    snapshotsDir: snapshots.dir,
+    concurrency,
+    pageRetryDelaysMs,
+  });
   const agent = await loggedInAgent(app, db);
   return { app, agent, service: app.services.collections };
 }
@@ -244,6 +255,51 @@ describe('execução da coleta', () => {
       (await agent.get(`/api/v1/collections/${body.collection.id}`)).body,
     );
     expect(detail.pages.map((p) => p.failureKind)).toEqual([null, 'network', 'tool']);
+  });
+
+  it('falha passageira volta sozinha para a fila; 404 não (ADR 0020)', async () => {
+    const calls = new Map<string, number>();
+    const auditor = fakeAuditor(async (url) => {
+      const n = (calls.get(url) ?? 0) + 1;
+      calls.set(url, n);
+      // Portal lento: passa na 3ª tentativa. A biblioteca não existe: 404 não muda esperando.
+      if (url.endsWith('/ingresso') && n < 3)
+        return {
+          ok: false,
+          httpStatus: null,
+          error: 'Tempo esgotado: a página não terminou de carregar em 30 s',
+        };
+      if (url.endsWith('/biblioteca'))
+        return { ok: false, httpStatus: 404, error: 'A página respondeu HTTP 404' };
+      return okOutcome();
+    });
+    const { agent, service } = await setup(auditor, 2, [20, 20]);
+    const events: string[] = [];
+    const { body } = await create(agent, { institutionIds: [institutionA().institution.id] });
+    service.subscribe(body.collection.id, (e) => events.push(e.type));
+
+    expect((await service.waitForFinish(body.collection.id)).status).toBe('partial');
+    const { pages } = service.get(body.collection.id);
+    expect(pages.map((p) => [p.url.split('/').pop(), p.status, p.attempt])).toEqual([
+      ['www.if-a.edu.br', 'done', 1],
+      ['ingresso', 'done', 3],
+      ['biblioteca', 'failed', 1],
+    ]);
+    expect(calls.get('https://www.if-a.edu.br/biblioteca')).toBe(1);
+    expect(events.filter((t) => t === 'page-retry-scheduled')).toHaveLength(2);
+  });
+
+  it('esgotadas as novas tentativas, a página fica como falha', async () => {
+    const auditor = fakeAuditor(async (url) =>
+      url.endsWith('/ingresso')
+        ? { ok: false, httpStatus: 503, error: 'A página respondeu HTTP 503' }
+        : okOutcome(),
+    );
+    const { agent, service } = await setup(auditor, 2, [10]);
+    const { body } = await create(agent, { institutionIds: [institutionA().institution.id] });
+    expect((await service.waitForFinish(body.collection.id)).status).toBe('partial');
+    const page = service.get(body.collection.id).pages.find((p) => p.url.endsWith('/ingresso'));
+    expect(page).toMatchObject({ status: 'failed', attempt: 2 });
   });
 
   it('nunca audita duas páginas do mesmo host ao mesmo tempo', async () => {

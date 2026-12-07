@@ -1,4 +1,5 @@
 import {
+  classifyFailure,
   type CollectionEvent,
   type CollectionScope,
   type CollectionStatus,
@@ -38,6 +39,21 @@ export interface CollectionsServiceDeps {
   events: CollectionEventBus;
   concurrency: number;
   now?: () => Date;
+  /** Esperas das novas tentativas automáticas de página que falhou por motivo passageiro. */
+  retryDelaysMs?: readonly number[];
+}
+
+/** 2ª tentativa 10 min depois, 3ª 30 min depois (ADR 0020). */
+export const PAGE_RETRY_DELAYS_MS = [10 * 60_000, 30 * 60_000] as const;
+
+/**
+ * Falha que pode passar sozinha: tempo esgotado, rede, navegador que caiu, servidor sobrecarregado
+ * (5xx/429). 404, fora do domínio e "não é HTML" não mudam esperando.
+ */
+export function isTransientPageFailure(error: string | null, httpStatus: number | null): boolean {
+  if (httpStatus !== null && (httpStatus >= 500 || httpStatus === 429)) return true;
+  const kind = classifyFailure(error, httpStatus);
+  return kind === 'timeout' || kind === 'network' || kind === 'tool';
 }
 
 const FINISHED: readonly CollectionStatus[] = ['completed', 'partial', 'cancelled'];
@@ -55,6 +71,7 @@ export function createCollectionsService({
   events,
   concurrency,
   now = () => new Date(),
+  retryDelaysMs = PAGE_RETRY_DELAYS_MS,
 }: CollectionsServiceDeps) {
   /** Coletas iniciadas por este processo (a execução não é compartilhada entre processos). */
   const owned = new Set<number>();
@@ -165,7 +182,7 @@ export function createCollectionsService({
   const claim = async (): Promise<CollectionPageWithRoute | null> => {
     if (stopping) return null;
     await startQueuedCollections();
-    for (const page of repo.queuedPages([...owned])) {
+    for (const page of repo.queuedPages([...owned], now())) {
       const host = new URL(page.url).host;
       if (busyHosts.has(host)) continue;
       if (!repo.claimPage(page.id)) continue;
@@ -174,6 +191,62 @@ export function createCollectionsService({
     }
     return null;
   };
+
+  /**
+   * Antes de fechar a coleta: páginas que falharam por motivo passageiro voltam para a fila, para
+   * mais tarde, com espera crescente (ADR 0020). Mesmo método, mesma página: é o "tentar de novo"
+   * que o auditor faria, sem precisar estar olhando. Devolve se agendou alguma.
+   */
+  const scheduleRetries = (collectionId: number): boolean => {
+    const retry = repo
+      .failedPages(collectionId)
+      .filter(
+        (page) =>
+          page.attempt <= retryDelaysMs.length &&
+          isTransientPageFailure(page.error, page.httpStatus),
+      );
+    if (retry.length === 0) return false;
+    repo.transaction(() => {
+      for (const page of retry) {
+        repo.updatePage(page.id, {
+          status: 'queued',
+          attempt: page.attempt + 1,
+          notBefore: new Date(now().getTime() + (retryDelaysMs[page.attempt - 1] ?? 0)),
+        });
+      }
+    });
+    const progress = repo.progress(collectionId);
+    for (const page of retry) {
+      publish(collectionId, {
+        type: 'page-retry-scheduled',
+        page: toCollectionPage(repo.findPage(page.id) as CollectionPageWithRoute),
+        progress,
+      });
+    }
+    scheduleWake();
+    return true;
+  };
+
+  /** Acorda a fila na hora da próxima nova tentativa agendada. */
+  let wakeTimer: ReturnType<typeof setTimeout> | undefined;
+  function scheduleWake() {
+    if (wakeTimer) clearTimeout(wakeTimer);
+    wakeTimer = undefined;
+    if (stopping) return;
+    const at = repo.nextScheduledPageAt([...owned]);
+    if (!at) return;
+    const delay = at.getTime() - now().getTime();
+    if (delay <= 0) {
+      pool.kick();
+      return;
+    }
+    wakeTimer = setTimeout(() => {
+      wakeTimer = undefined;
+      pool.kick();
+      scheduleWake();
+    }, delay);
+    wakeTimer.unref?.();
+  }
 
   /** Fecha a coleta quando não há mais nada na fila nem em execução. */
   const maybeFinish = (collectionId: number) => {
@@ -188,6 +261,7 @@ export function createCollectionsService({
       return;
     }
     if (collection.status !== 'running' || progress.queued > 0) return;
+    if (scheduleRetries(collectionId)) return;
 
     const status: CollectionStatus = progress.failed > 0 ? 'partial' : 'completed';
     repo.updateCollection(collectionId, { status, finishedAt: now() });
@@ -473,6 +547,12 @@ export function createCollectionsService({
     retryPage(pageId: number) {
       const page = repo.findPage(pageId);
       if (!page) throw new NotFoundError('Página da coleta não encontrada.');
+      // Nova tentativa automática agendada: "tentar de novo" faz ela sair já da fila.
+      if (page.status === 'queued' && page.notBefore) {
+        repo.updatePage(pageId, { notBefore: null });
+        pool.kick();
+        return repo.findPage(pageId) as CollectionPageWithRoute;
+      }
       if (page.status !== 'failed') {
         throw new AppError(
           409,
@@ -485,7 +565,13 @@ export function createCollectionsService({
         throw new AppError(409, 'COLLECTION_CANCELLED', 'A coleta foi cancelada.');
       }
       repo.transaction(() => {
-        repo.updatePage(pageId, { status: 'queued', error: null, httpStatus: null });
+        repo.updatePage(pageId, {
+          status: 'queued',
+          error: null,
+          httpStatus: null,
+          attempt: page.attempt + 1,
+          notBefore: null,
+        });
         if (collection.status === 'completed' || collection.status === 'partial') {
           repo.updateCollection(collection.id, { status: 'queued', finishedAt: null });
         }
@@ -503,6 +589,8 @@ export function createCollectionsService({
     resume() {
       repo.resetInterrupted();
       pool.kick();
+      // As coletas retomadas só entram em `owned` ao serem reivindicadas: acorda depois.
+      setTimeout(scheduleWake, 1000).unref?.();
     },
 
     /** Resolve quando a coleta termina (CLI e testes). */
@@ -533,6 +621,7 @@ export function createCollectionsService({
     /** Encerra já (servidor): páginas em execução voltam para a fila na próxima inicialização. */
     async close() {
       stopping = true;
+      if (wakeTimer) clearTimeout(wakeTimer);
       await lastAuditor?.close();
     },
   };

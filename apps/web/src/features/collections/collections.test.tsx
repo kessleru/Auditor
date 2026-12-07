@@ -25,6 +25,8 @@ const page = (id: number, overrides: Partial<CollectionPage> = {}): CollectionPa
   inapplicableCount: 0,
   evaluatedAt: null,
   loadTimeMs: null,
+  attempt: 1,
+  retryAt: null,
   ...overrides,
 });
 const collection = (status: string, progress: object) => ({
@@ -197,6 +199,30 @@ describe('falha parcial (2.2)', () => {
 });
 
 describe('histórico de coletas', () => {
+  it('avisa a nova tentativa automática das páginas que não abriram (ADR 0020)', async () => {
+    detail = {
+      collection: collection('running', { done: 1, queued: 1 }),
+      institutions,
+      pages: [
+        page(1, { status: 'done' }),
+        page(2, {
+          status: 'queued',
+          attempt: 2,
+          retryAt: '2026-09-22T13:30:00.000Z',
+          error: 'page.goto: Timeout 30000ms exceeded.',
+        }),
+      ],
+    };
+    stub({});
+    const { container } = renderRoute('/coletas/7');
+    expect(
+      await screen.findByText(/Algumas páginas não abriram; o sistema tenta de novo sozinho/),
+    ).toBeTruthy();
+    expect(screen.getByText(/1 página demorou demais.*às 10:30/)).toBeTruthy();
+    expect(screen.getByText('Nova tentativa às 10:30')).toBeTruthy();
+    await expectNoAxeViolations(container);
+  });
+
   it('mostra quem criou cada coleta', async () => {
     stub({
       'GET /collections': {

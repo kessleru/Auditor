@@ -136,6 +136,10 @@ export const discoveryRuns = sqliteTable(
     summaryJson: text('summary_json', { mode: 'json' }),
     replacementsJson: text('replacements_json', { mode: 'json' }),
     error: text('error'),
+    /** Tentativa desta rodada: falha passageira volta sozinha para a fila (ADR 0020). */
+    attempt: integer('attempt').notNull().default(1),
+    /** Nova tentativa automática: só sai da fila a partir deste momento. */
+    notBefore: timestamp('not_before'),
     createdAt: createdAt(),
     startedAt: timestamp('started_at'),
     finishedAt: timestamp('finished_at'),
@@ -199,6 +203,10 @@ export const collectionPages = sqliteTable(
     evaluatedAt: timestamp('evaluated_at'),
     /** Tempo até o evento `load`, medido pelo navegador (Navigation Timing), em ms. */
     loadTimeMs: integer('load_time_ms'),
+    /** Tentativa da página: falha passageira volta sozinha para a fila (ADR 0020). */
+    attempt: integer('attempt').notNull().default(1),
+    /** Nova tentativa automática: só sai da fila a partir deste momento. */
+    notBefore: timestamp('not_before'),
   },
   (t) => [
     unique().on(t.collectionId, t.routeId),

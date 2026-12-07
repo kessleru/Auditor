@@ -42,6 +42,8 @@ const idleDiscovery = {
     startedAt: null,
     finishedAt: null,
     error: null,
+    attempt: 1,
+    retryAt: null,
     summary: null,
     replacements: [],
   },
@@ -349,6 +351,39 @@ describe('revisão de rotas (1.2)', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('portal fora do ar: avisa a nova tentativa automática e deixa tentar já (ADR 0020)', async () => {
+    let started = 0;
+    stubApi(auditor, {
+      routes: {
+        ...publicRoutes,
+        ...draftRoutes({ institutionIds: [1], functions: ['home', 'admission'], institutionId: 1 }),
+        'GET /institutions': { institutions: [inst(1, 'IFTM')] },
+        'GET /institutions/1/routes': { routes: [], absences: [] },
+        'GET /institutions/1/discovery': {
+          discovery: {
+            ...idleDiscovery.discovery,
+            status: 'queued',
+            attempt: 2,
+            retryAt: '2026-09-28T10:05:00.000Z',
+            error:
+              'Falha ao acessar https://iftm.edu.br/: o portal não respondeu em 40 s [timeout]',
+          },
+        },
+        'POST /institutions/1/discover': () => {
+          started++;
+          return Response.json({ discovery: idleDiscovery.discovery }, { status: 202 });
+        },
+      },
+    });
+    const { container } = renderRoute('/auditorias/nova/rotas/1');
+    expect(await screen.findByText(/o sistema vai tentar de novo sozinho/)).toBeTruthy();
+    expect(screen.getByText(/tentativa 2 de 4/)).toBeTruthy();
+    expect(screen.getByText(/não respondeu em 40 s/)).toBeTruthy();
+    await expectNoAxeViolations(container);
+    await userEvent.click(screen.getByRole('button', { name: 'Tentar agora' }));
+    await waitFor(() => expect(started).toBe(1));
   });
 
   it('não anuncia a última descoberta só por abrir a página', async () => {
