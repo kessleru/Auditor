@@ -61,7 +61,8 @@ export function spoken(item: ScreenReaderItem): string {
 
 /** Linha "O leitor de tela diz" no detalhe de um achado. */
 export function ScreenReaderSays({ item }: { item: ScreenReaderItem | undefined }) {
-  if (!item) return null;
+  // Problema da página inteira (idioma, viewport): não há um elemento que o leitor anuncie.
+  if (!item || (item.kind === 'text' && !item.name)) return null;
   return (
     <div className="flex flex-col gap-1 rounded-md border border-border p-3">
       <p className="text-label font-medium text-text">O leitor de tela diz (simulação)</p>
