@@ -14,3 +14,4 @@ export * from './public.js';
 export * from './reliability.js';
 export * from './results.js';
 export * from './routes.js';
+export * from './page-viewer.js';
