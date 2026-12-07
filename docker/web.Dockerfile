@@ -14,6 +14,9 @@ RUN npm ci --workspace @auditoria-rf/web --workspace @auditoria-rf/contracts --i
 COPY tsconfig.base.json ./
 COPY packages/contracts packages/contracts
 COPY apps/web apps/web
+# Commit e data da versão, para o rodapé (o .git não entra no contexto do build).
+ARG APP_VERSION=
+ENV APP_VERSION=$APP_VERSION
 RUN npm run build --workspace @auditoria-rf/contracts && npm run build --workspace @auditoria-rf/web
 
 FROM nginx:1.29-alpine

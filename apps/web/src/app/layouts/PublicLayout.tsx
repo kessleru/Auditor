@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { buttonClasses, cn, Logo, SkipLink, SlidingNavIndicator } from '../../components/ui';
+import { APP_VERSION } from '../../version';
 
 const links = [
   { to: '/', label: 'Resultados', end: true },
@@ -77,6 +78,7 @@ export function PublicLayout() {
             </Link>
             .
           </p>
+          <p className="mt-2">Versão {APP_VERSION}</p>
         </div>
       </footer>
     </div>
