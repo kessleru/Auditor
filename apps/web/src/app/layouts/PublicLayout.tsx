@@ -17,7 +17,7 @@ export function PublicLayout() {
     <div className="flex min-h-screen flex-col">
       <SkipLink />
       <header className="border-b border-border bg-surface">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-8 gap-y-2 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-screen-2xl flex-wrap items-center gap-x-8 gap-y-2 px-4 py-3 sm:px-6">
           <Link to="/" aria-label="Auditoria RF — início" className="rounded-md">
             <Logo subtitle />
           </Link>
@@ -57,7 +57,7 @@ export function PublicLayout() {
       <main
         id="conteudo"
         tabIndex={-1}
-        className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6"
+        className="mx-auto w-full max-w-screen-2xl flex-1 px-4 py-8 sm:px-6"
       >
         <div key={pathname} className="motion-safe:animate-enter">
           <Outlet />
@@ -65,7 +65,7 @@ export function PublicLayout() {
       </main>
 
       <footer className="border-t border-border bg-surface">
-        <div className="mx-auto max-w-6xl px-4 py-5 text-label text-text-muted sm:px-6">
+        <div className="mx-auto max-w-screen-2xl px-4 py-5 text-label text-text-muted sm:px-6">
           <p>
             Auditoria RF — pesquisa acadêmica sobre acessibilidade e usabilidade dos portais da Rede
             Federal (TCC, Ciência da Computação, IFTM). Os indicadores cobrem apenas critérios

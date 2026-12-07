@@ -201,7 +201,7 @@ function AuditorShell() {
         id="conteudo"
         tabIndex={-1}
         inert={menuOpen}
-        className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-8"
+        className="mx-auto w-full max-w-screen-2xl px-4 py-8 sm:px-8"
       >
         <div key={pathname} className="motion-safe:animate-enter">
           <Outlet />
