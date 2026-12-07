@@ -68,7 +68,7 @@ function institutionStatus(pages: CollectedPage[]): {
   const violated = done.reduce((sum, p) => sum + p.violationsCount, 0);
   const suffix = failed.length > 0 ? ` · ${failed.length} falha(s)` : '';
   return {
-    label: `Concluído — ${violated} regra(s) violada(s)${suffix}`,
+    label: `Concluído — ${violated} ${violated === 1 ? 'regra violada' : 'regras violadas'}${suffix}`,
     variant: failed.length > 0 ? 'moderate' : 'good',
   };
 }
@@ -168,8 +168,8 @@ export function CollectionPage() {
               ) : null}
               {collection.status === 'queued' ? (
                 <Note>
-                  Outra coleta está usando um dos domínios deste escopo. Esta começa assim que ela
-                  terminar — nunca há duas coletas no mesmo portal ao mesmo tempo.
+                  Na fila: começa em instantes. Se outra coleta estiver usando um destes portais,
+                  espera ela terminar — nunca há duas coletas no mesmo portal ao mesmo tempo.
                 </Note>
               ) : null}
 
