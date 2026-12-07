@@ -1,4 +1,4 @@
-import { pageViewerSchema } from '@auditoria-rf/contracts';
+import { pagePassesSchema, pageViewerSchema } from '@auditoria-rf/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { apiRequest } from '../../lib/api';
 
@@ -25,4 +25,13 @@ export const useCollectionPages = (collectionId: number, institutionId: number) 
       apiRequest(`/collections/${collectionId}/institutions/${institutionId}/pages`, {
         schema: pageViewerSchema,
       }),
+  });
+
+/** Regras em que a página passou; só busca quando o auditor abre a lista. */
+export const usePagePasses = (passesUrl: string | null, enabled: boolean) =>
+  useQuery({
+    queryKey: ['pages', 'passes', passesUrl] as const,
+    queryFn: () => apiRequest(passesUrl!.replace(/^\/api\/v1/, ''), { schema: pagePassesSchema }),
+    enabled: enabled && !!passesUrl,
+    staleTime: Infinity,
   });

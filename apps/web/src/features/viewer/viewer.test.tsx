@@ -41,6 +41,8 @@ const viewer: PageViewer = {
       status: 'done',
       error: null,
       previewUrl: '/api/v1/pages/101/preview',
+      passesUrl: '/api/v1/pages/101/passes',
+      highContrast: null,
       markers: [
         marker({}),
         marker({
@@ -62,6 +64,8 @@ const viewer: PageViewer = {
       status: 'done',
       error: null,
       previewUrl: '/api/v1/pages/102/preview',
+      passesUrl: '/api/v1/pages/102/passes',
+      highContrast: null,
       markers: [marker({ findingId: 12 })],
     },
   ],
@@ -229,5 +233,123 @@ describe('visualizador de páginas', () => {
     expect(await screen.findByText('Esta página não foi avaliada')).toBeTruthy();
     expect(screen.getByText('Tempo esgotado.')).toBeTruthy();
     expect(document.querySelector('iframe')).toBeNull();
+  });
+
+  it('agrupa os problemas por tipo; o grupo do problema escolhido abre', async () => {
+    renderRoute('/instituicoes/1/paginas?achado=11');
+    await screen.findByRole('heading', { name: 'Problemas nesta página (2)' });
+    expect(
+      screen.getByRole('heading', { name: 'Problemas desta página, por tipo (2)' }),
+    ).toBeTruthy();
+    const contrast = screen
+      .getByText('Os elementos devem ter contraste de cor suficiente', { selector: 'summary span' })
+      .closest('details')!;
+    const images = screen
+      .getByText('As imagens devem ter texto alternativo', { selector: 'summary span' })
+      .closest('details')!;
+    expect(contrast.open).toBe(true);
+    expect(images.open).toBe(false);
+    expect(images.querySelector('summary')!.textContent).toContain('1 item');
+  });
+
+  it('o que passou: lista as regras aprovadas e marca os elementos em verde', async () => {
+    stubApi(null, {
+      routes: {
+        ...publicRoutes,
+        'GET /public/institutions/1/pages': viewer,
+        'GET /pages/101/passes': {
+          pageId: 101,
+          rules: [
+            {
+              ruleId: 'html-has-lang',
+              title: 'O elemento <html> deve ter um atributo lang',
+              wcagCriteria: '3.1.1',
+              helpUrl: 'https://dequeuniversity.com/rules/axe/4.13/html-has-lang',
+              count: 1,
+              nodes: [{ selector: 'html', html: '<html lang="pt-BR">' }],
+            },
+            {
+              ruleId: 'link-name',
+              title: 'Os links devem ter texto discernível',
+              wcagCriteria: '2.4.4, 4.1.2',
+              helpUrl: 'https://dequeuniversity.com/rules/axe/4.13/link-name',
+              count: 2,
+              nodes: [
+                { selector: 'a.menu', html: '<a class="menu">' },
+                { selector: 'a.rodape', html: '<a class="rodape">' },
+              ],
+            },
+          ],
+        },
+      },
+    });
+    const { container } = renderRoute('/instituicoes/1/paginas');
+    await screen.findByRole('heading', { name: 'Problemas nesta página (2)' });
+    const frame = document.querySelector('iframe')!;
+    const post = vi.spyOn(frame.contentWindow!, 'postMessage');
+    fromFrame({ type: 'ready' });
+
+    await userEvent.click(screen.getByText('O que passou nesta página'));
+    const show = await screen.findByRole('button', {
+      name: 'Mostrar na página: Os links devem ter texto discernível',
+    });
+    expect(screen.getByRole('table', { name: /Regras aprovadas/ })).toBeTruthy();
+    await userEvent.click(show);
+    expect(post).toHaveBeenLastCalledWith(
+      {
+        source: 'auditoria-rf',
+        type: 'passes',
+        items: [{ selector: 'a.menu' }, { selector: 'a.rodape' }],
+      },
+      '*',
+    );
+    expect(show.getAttribute('aria-pressed')).toBe('true');
+    fromFrame({ type: 'passes-resolved', shown: 2 });
+    expect(screen.getByRole('status').textContent).toBe(
+      '2 elementos aprovados marcados em verde: Os links devem ter texto discernível',
+    );
+    await expectNoAxeViolations(container);
+
+    await userEvent.click(show);
+    expect(post).toHaveBeenLastCalledWith(
+      { source: 'auditoria-rf', type: 'passes', items: [] },
+      '*',
+    );
+  });
+
+  it('mostra o resultado do modo alto contraste do portal, à parte', async () => {
+    const withContrast: PageViewer = {
+      ...viewer,
+      scope: 'all',
+      pages: [
+        {
+          ...viewer.pages[0]!,
+          highContrast: {
+            found: true,
+            control: 'Alto contraste',
+            controlFailsContrast: true,
+            changed: true,
+            before: 12,
+            violations: 3,
+            passes: 80,
+            incomplete: 0,
+            failing: [{ selector: 'a.rodape', html: '<a class="rodape">Contato</a>' }],
+            error: null,
+          },
+        },
+        viewer.pages[1]!,
+      ],
+    };
+    stubApi(null, {
+      routes: { ...publicRoutes, 'GET /public/institutions/1/pages': withContrast },
+    });
+    const { container } = renderRoute('/instituicoes/1/paginas');
+    const note = await screen.findByRole('region', { name: 'Modo alto contraste do portal' });
+    expect(note.textContent).toContain('Ainda reprova');
+    expect(note.textContent).toContain(
+      '12 elementos na página normal, 3 elementos no modo alto contraste',
+    );
+    expect(note.textContent).toContain('O próprio botão reprova em contraste');
+    await expectNoAxeViolations(container);
   });
 });

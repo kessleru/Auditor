@@ -1,10 +1,18 @@
 import {
   type PageViewer as PageViewerData,
   type PageViewerMarker,
+  type PagePass,
   type PageViewerPage,
   pageFunctionLabels,
 } from '@auditoria-rf/contracts';
-import { ArrowLeft, ArrowRight, ExternalLink, Maximize2, Minimize2 } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  ChevronRight,
+  ExternalLink,
+  Maximize2,
+  Minimize2,
+} from 'lucide-react';
 import {
   type ReactNode,
   type RefObject,
@@ -18,6 +26,7 @@ import {
 import { useSearchParams } from 'react-router';
 import { Badge, Button, cn, EmptyState, FindingPreview } from '../../components/ui';
 import { formatDate } from '../../lib/format';
+import { groupMarkers, HighContrastNote, PassesPanel } from './PageExtras';
 
 // Visualizador de páginas (ADR 0018): a página salva na coleta num quadro isolado, com caixas
 // sobre os elementos reprovados; tudo o que se lê fica no painel ao lado, que é a forma acessível
@@ -219,6 +228,10 @@ function PageBody({
   const markers = page.markers;
   const stage = useRef<HTMLDivElement>(null);
   const [fullscreen, setFullscreen] = useState(false);
+  const [shownPass, setShownPass] = useState<PagePass | null>(null);
+  const groups = useMemo(() => groupMarkers(markers), [markers]);
+  // Grupo aberto/fechado pelo auditor; sem escolha, abre o do problema escolhido (ou o único).
+  const [toggled, setToggled] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     const sync = () => setFullscreen(document.fullscreenElement === stage.current);
@@ -235,6 +248,8 @@ function PageBody({
       // Clique numa caixa do quadro: o foco vai para os detalhes, que é onde está o texto (depois
       // que a URL muda e os detalhes do achado aparecem; ver o efeito abaixo).
       focusOnSelect.current = fromFrame ? marker.findingId : null;
+      // Escolher um problema (na lista ou numa caixa) abre o grupo dele.
+      setToggled((prev) => ({ ...prev, [marker.ruleId]: true }));
       onSelect(marker.findingId);
       setAnnouncement(`Problema ${marker.number} de ${markers.length}: ${marker.title}`);
     },
@@ -295,6 +310,15 @@ function PageBody({
               const marker = markers.find((m) => m.findingId === id);
               if (marker) select(marker, { fromFrame: true });
             }}
+            passSelectors={shownPass?.nodes.map((n) => n.selector) ?? null}
+            onPassesResolved={(shown) =>
+              shownPass &&
+              setAnnouncement(
+                shown === 0
+                  ? `Nenhum elemento aprovado em ${shownPass.title} aparece na página salva.`
+                  : `${shown} ${shown === 1 ? 'elemento aprovado marcado' : 'elementos aprovados marcados'} em verde: ${shownPass.title}`,
+              )
+            }
           />
 
           <aside
@@ -337,63 +361,116 @@ function PageBody({
             ) : (
               <div className="flex flex-col gap-2">
                 <SubHeading className="text-label font-medium text-text-muted">
-                  Todos os problemas desta página
+                  Problemas desta página, por tipo ({groups.length})
                 </SubHeading>
-                <ol className="flex flex-col gap-1.5">
-                  {markers.map((marker) => (
-                    <li key={marker.findingId}>
-                      <button
-                        type="button"
-                        aria-current={marker.findingId === selected?.findingId ? 'true' : undefined}
-                        aria-label={[
-                          `${marker.number}. ${marker.title}`,
-                          elementSummary(marker.htmlSnippet),
-                          marker.severity === 'critical' ? 'Crítico' : 'Moderado',
-                          marker.validation === 'false_positive' ? 'Falso positivo' : null,
-                          statuses[marker.findingId] && !isMarked(statuses[marker.findingId])
-                            ? 'sem marcação'
-                            : null,
-                        ]
-                          .filter(Boolean)
-                          .join(', ')}
-                        onClick={() => select(marker)}
-                        className={cn(
-                          'flex w-full items-start gap-2.5 rounded-md border px-2.5 py-2 text-left transition-colors duration-150',
-                          marker.findingId === selected?.findingId
-                            ? 'border-accent bg-accent-soft'
-                            : 'border-transparent hover:bg-muted',
-                        )}
-                      >
-                        <span
-                          aria-hidden="true"
-                          className={cn(
-                            'mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-badge font-semibold text-white',
-                            marker.severity === 'critical' ? 'bg-critical' : 'bg-warn',
-                          )}
+                <ul className="flex flex-col gap-1.5">
+                  {groups.map((group) => {
+                    const open =
+                      toggled[group.ruleId] ??
+                      (groups.length === 1 ||
+                        group.markers.some((m) => m.findingId === selected?.findingId));
+                    const critical = group.markers.some((m) => m.severity === 'critical');
+                    return (
+                      <li key={group.ruleId}>
+                        <details
+                          open={open}
+                          onToggle={(e) => {
+                            const now = (e.currentTarget as HTMLDetailsElement).open;
+                            if (now !== open) {
+                              setToggled((prev) => ({ ...prev, [group.ruleId]: now }));
+                            }
+                          }}
+                          className="group rounded-md border border-border"
                         >
-                          {marker.number}
-                        </span>
-                        <span className="flex min-w-0 flex-col gap-1">
-                          <span className="text-body text-text">{marker.title}</span>
-                          <span className="font-mono text-code break-all text-text-muted">
-                            {elementSummary(marker.htmlSnippet)}
-                          </span>
-                          <span className="flex flex-wrap items-center gap-1.5">
-                            {severityBadge(marker)}
-                            {marker.validation === 'false_positive' ? (
-                              <Badge variant="neutral">Falso positivo</Badge>
-                            ) : null}
-                            {statuses[marker.findingId] && !isMarked(statuses[marker.findingId]) ? (
-                              <span className="text-label text-text-muted">sem marcação</span>
-                            ) : null}
-                          </span>
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ol>
+                          <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 px-2.5 py-2 text-left [&::-webkit-details-marker]:hidden">
+                            <ChevronRight
+                              aria-hidden="true"
+                              size={16}
+                              className="shrink-0 transition-transform group-open:rotate-90 motion-reduce:transition-none"
+                            />
+                            <span className="min-w-0 flex-1 text-body text-text">
+                              {group.title}
+                            </span>
+                            <span className="sr-only">,</span>
+                            <Badge variant={critical ? 'critical' : 'moderate'}>
+                              {group.markers.length} {group.markers.length === 1 ? 'item' : 'itens'}
+                            </Badge>
+                          </summary>
+                          <ol className="flex flex-col gap-1.5 border-t border-border p-1.5">
+                            {group.markers.map((marker) => (
+                              <li key={marker.findingId}>
+                                <button
+                                  type="button"
+                                  aria-current={
+                                    marker.findingId === selected?.findingId ? 'true' : undefined
+                                  }
+                                  aria-label={[
+                                    `${marker.number}. ${marker.title}`,
+                                    elementSummary(marker.htmlSnippet),
+                                    marker.severity === 'critical' ? 'Crítico' : 'Moderado',
+                                    marker.validation === 'false_positive'
+                                      ? 'Falso positivo'
+                                      : null,
+                                    statuses[marker.findingId] &&
+                                    !isMarked(statuses[marker.findingId])
+                                      ? 'sem marcação'
+                                      : null,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(', ')}
+                                  onClick={() => select(marker)}
+                                  className={cn(
+                                    'flex w-full items-start gap-2.5 rounded-md border px-2.5 py-2 text-left transition-colors duration-150',
+                                    marker.findingId === selected?.findingId
+                                      ? 'border-accent bg-accent-soft'
+                                      : 'border-transparent hover:bg-muted',
+                                  )}
+                                >
+                                  <span
+                                    aria-hidden="true"
+                                    className={cn(
+                                      'mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-badge font-semibold text-white',
+                                      marker.severity === 'critical' ? 'bg-critical' : 'bg-warn',
+                                    )}
+                                  >
+                                    {marker.number}
+                                  </span>
+                                  <span className="flex min-w-0 flex-col gap-1">
+                                    <span className="text-body text-text">{marker.title}</span>
+                                    <span className="font-mono text-code break-all text-text-muted">
+                                      {elementSummary(marker.htmlSnippet)}
+                                    </span>
+                                    <span className="flex flex-wrap items-center gap-1.5">
+                                      {severityBadge(marker)}
+                                      {marker.validation === 'false_positive' ? (
+                                        <Badge variant="neutral">Falso positivo</Badge>
+                                      ) : null}
+                                      {statuses[marker.findingId] &&
+                                      !isMarked(statuses[marker.findingId]) ? (
+                                        <span className="text-label text-text-muted">
+                                          sem marcação
+                                        </span>
+                                      ) : null}
+                                    </span>
+                                  </span>
+                                </button>
+                              </li>
+                            ))}
+                          </ol>
+                        </details>
+                      </li>
+                    );
+                  })}
+                </ul>
               </div>
             )}
+            <HighContrastNote result={page.highContrast} />
+            <PassesPanel
+              passesUrl={page.passesUrl}
+              shownRule={shownPass?.ruleId ?? null}
+              onShow={setShownPass}
+              Heading={SubHeading}
+            />
           </aside>
         </div>
       ) : (
@@ -519,7 +596,12 @@ function PageFrame({
   onFrameSelect,
   fullscreen,
   onToggleFullscreen,
+  passSelectors,
+  onPassesResolved,
 }: {
+  /** Elementos aprovados a marcar em verde (`null`: nenhum). */
+  passSelectors: string[] | null;
+  onPassesResolved: (shown: number) => void;
   fullscreen: boolean;
   /** Ausente quando o navegador não permite tela cheia. */
   onToggleFullscreen?: () => void;
@@ -583,11 +665,18 @@ function PageFrame({
         onResolved(statuses);
       } else if (data.type === 'select' && typeof data.id === 'number') {
         onFrameSelect(data.id);
+      } else if (data.type === 'passes-resolved' && typeof data.shown === 'number') {
+        onPassesResolved(data.shown);
       }
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [items, post, onResolved, onFrameSelect]);
+  }, [items, post, onResolved, onFrameSelect, onPassesResolved]);
+
+  useEffect(() => {
+    if (ready)
+      post({ type: 'passes', items: (passSelectors ?? []).map((selector) => ({ selector })) });
+  }, [ready, passSelectors, post]);
 
   useEffect(() => {
     if (ready) post({ type: 'select', id: selected?.findingId ?? null });
@@ -659,6 +748,15 @@ function PageFrame({
             />
             tracejada: moderado
           </span>
+          {passSelectors ? (
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                aria-hidden="true"
+                className="inline-block size-3 border-2 border-dashed border-ok"
+              />
+              verde: aprovado
+            </span>
+          ) : null}
         </p>
       </div>
       <div
