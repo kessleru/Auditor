@@ -202,7 +202,18 @@ export function CollectionPage() {
                         <span className="font-medium text-text">{institution.acronym}</span>
                         <span className="text-label text-text-muted">{institution.name}</span>
                       </span>
-                      <Badge variant={badge.variant}>{badge.label}</Badge>
+                      <span className="flex flex-wrap items-center gap-3">
+                        {own.some((p) => p.status === 'done') ? (
+                          <Link
+                            to={`/coletas/${collection.id}/instituicoes/${institution.id}/paginas`}
+                            aria-label={`Ver as páginas de ${institution.acronym}`}
+                            className="text-label text-accent-text underline underline-offset-2 hover:decoration-2"
+                          >
+                            Ver as páginas
+                          </Link>
+                        ) : null}
+                        <Badge variant={badge.variant}>{badge.label}</Badge>
+                      </span>
                     </li>
                   );
                 })}

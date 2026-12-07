@@ -12,6 +12,7 @@ import { CollectionsListPage } from '../features/collections/CollectionsListPage
 import { DashboardPage } from '../features/collections/DashboardPage';
 import { InstitutionsAdminPage } from '../features/institutions/InstitutionsAdminPage';
 import { AssistiveTab } from '../features/inspection/AssistiveTab';
+import { PagesTab } from '../features/inspection/PagesTab';
 import { InspectionCollectionPage } from '../features/inspection/InspectionCollectionPage';
 import { InspectionHomePage } from '../features/inspection/InspectionHomePage';
 import { PortalLayout } from '../features/inspection/PortalLayout';
@@ -24,13 +25,16 @@ import { InstitutionDetailPage } from '../features/results/InstitutionDetailPage
 import { MethodologyPage } from '../features/results/MethodologyPage';
 import { PublicHomePage } from '../features/results/PublicHomePage';
 import { PublicInstitutionsPage } from '../features/results/PublicInstitutionsPage';
+import { CollectionPagesPage } from '../features/viewer/CollectionPagesPage';
+import { PublicPagesPage } from '../features/viewer/PublicPagesPage';
 
-/** Aba da inspeção pelo segmento da URL (validacao | tarefas | verificacao). */
+/** Aba da inspeção pelo segmento da URL (validacao | paginas | tarefas | verificacao). */
 function TabSwitch() {
   const { tab } = useParams();
   if (tab === 'tarefas') return <TasksTab />;
   if (tab === 'verificacao') return <AssistiveTab />;
   if (tab === 'validacao') return <ValidationTab />;
+  if (tab === 'paginas') return <PagesTab />;
   return <Navigate to="../validacao" replace />;
 }
 
@@ -59,6 +63,7 @@ export const routes: RouteObject[] = [
           { index: true, Component: PublicHomePage },
           { path: 'instituicoes', Component: PublicInstitutionsPage },
           { path: 'instituicoes/:id', Component: InstitutionDetailPage },
+          { path: 'instituicoes/:id/paginas', Component: PublicPagesPage },
           { path: 'metodologia', Component: MethodologyPage },
           ...devRoutes,
           { path: '*', Component: NotFoundPage },
@@ -88,6 +93,10 @@ export const routes: RouteObject[] = [
             ),
           },
           { path: 'coletas/:id', Component: CollectionPage },
+          {
+            path: 'coletas/:collectionId/instituicoes/:institutionId/paginas',
+            Component: CollectionPagesPage,
+          },
           {
             path: 'historico',
             element: (

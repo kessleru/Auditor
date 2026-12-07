@@ -1,0 +1,233 @@
+import type { PageViewer, PageViewerMarker } from '@auditoria-rf/contracts';
+import { act, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { expectNoAxeViolations } from '../../test/axe';
+import { publicRoutes } from '../../test/fixtures';
+import { renderRoute, stubApi } from '../../test/render';
+
+const marker = (over: Partial<PageViewerMarker>): PageViewerMarker => ({
+  findingId: 10,
+  number: 1,
+  ruleId: 'image-alt',
+  title: 'As imagens devem ter texto alternativo',
+  description: 'Garante que elementos <img> tenham texto alternativo.',
+  helpUrl: 'https://dequeuniversity.com/rules/axe/4.13/image-alt',
+  wcagCriteria: '1.1.1',
+  principle: 'perceivable',
+  severity: 'critical',
+  validation: 'confirmed',
+  validationNote: null,
+  selector: 'img.logo',
+  htmlSnippet: '<img class="logo" src="logo.png">',
+  screenshotUrl: null,
+  evidence: null,
+  problemPages: 2,
+  template: true,
+  ...over,
+});
+
+const viewer: PageViewer = {
+  institution: { id: 1, name: 'Instituto Federal do Triângulo Mineiro', acronym: 'IFTM' },
+  collectionId: 7,
+  collectedAt: '2026-09-12T10:00:00.000Z',
+  viewport: { width: 1280, height: 800 },
+  scope: 'confirmed',
+  pages: [
+    {
+      pageId: 101,
+      functionKey: 'home',
+      url: 'https://iftm.edu.br/',
+      status: 'done',
+      error: null,
+      previewUrl: '/api/v1/pages/101/preview',
+      markers: [
+        marker({}),
+        marker({
+          findingId: 11,
+          number: 2,
+          ruleId: 'color-contrast',
+          title: 'Os elementos devem ter contraste de cor suficiente',
+          severity: 'moderate',
+          selector: 'p.rodape',
+          problemPages: 1,
+          template: false,
+        }),
+      ],
+    },
+    {
+      pageId: 102,
+      functionKey: 'admission',
+      url: 'https://iftm.edu.br/ingresso',
+      status: 'done',
+      error: null,
+      previewUrl: '/api/v1/pages/102/preview',
+      markers: [marker({ findingId: 12 })],
+    },
+  ],
+};
+
+/** Simula a página dentro do quadro: mensagens com `source` = janela do iframe. */
+function fromFrame(data: Record<string, unknown>) {
+  const frame = document.querySelector('iframe')!;
+  act(() => {
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: { source: 'auditoria-rf-preview', ...data },
+        source: frame.contentWindow,
+      }),
+    );
+  });
+}
+
+beforeEach(() => {
+  // jsdom não mede nada: o quadro só aparece com o tamanho da área conhecido.
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(private cb: ResizeObserverCallback) {}
+      observe() {
+        this.cb(
+          [{ contentRect: { width: 640, height: 400 } } as ResizeObserverEntry],
+          this as unknown as ResizeObserver,
+        );
+      }
+      disconnect() {}
+    },
+  );
+  stubApi(null, { routes: { ...publicRoutes, 'GET /public/institutions/1/pages': viewer } });
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('visualizador de páginas', () => {
+  it('mostra a página salva num quadro isolado e a lista de problemas, sem violações', async () => {
+    const { container } = renderRoute('/instituicoes/1/paginas');
+    expect(
+      await screen.findByRole('heading', {
+        level: 1,
+        name: 'Páginas do portal IFTM, com os problemas marcados',
+      }),
+    ).toBeTruthy();
+    const frame = container.querySelector('iframe')!;
+    expect(frame.getAttribute('src')).toBe('/api/v1/pages/101/preview');
+    expect(frame.getAttribute('sandbox')).toBe('allow-scripts');
+    // 640 px de área para 1280 px de página: metade.
+    expect(frame.style.transform).toBe('scale(0.5)');
+    expect(screen.getByRole('heading', { name: 'Problemas nesta página (2)' })).toBeTruthy();
+    expect(screen.getByLabelText('Página 1 de 2')).toBeTruthy();
+    await expectNoAxeViolations(container);
+  });
+
+  it('manda as marcações quando o quadro fica pronto e destaca o problema escolhido na lista', async () => {
+    const { router } = renderRoute('/instituicoes/1/paginas');
+    await screen.findByRole('heading', { name: 'Problemas nesta página (2)' });
+    const frame = document.querySelector('iframe')!;
+    const post = vi.spyOn(frame.contentWindow!, 'postMessage');
+
+    fromFrame({ type: 'ready' });
+    expect(post).toHaveBeenCalledWith(
+      {
+        source: 'auditoria-rf',
+        type: 'markers',
+        items: [
+          { id: 10, selector: 'img.logo', severity: 'critical', number: 1 },
+          { id: 11, selector: 'p.rodape', severity: 'moderate', number: 2 },
+        ],
+      },
+      '*',
+    );
+
+    await userEvent.click(
+      screen.getByRole('button', { name: /2\. Os elementos devem ter contraste/ }),
+    );
+    expect(router.state.location.search).toBe('?pagina=101&achado=11');
+    expect(post).toHaveBeenLastCalledWith({ source: 'auditoria-rf', type: 'select', id: 11 }, '*');
+    expect(
+      screen.getByRole('button', { name: /2\. Os elementos/ }).getAttribute('aria-current'),
+    ).toBe('true');
+    expect(screen.getByRole('region', { name: 'Detalhes do problema 2' })).toBeTruthy();
+    expect(screen.getByText('Aparece em 1 de 2 páginas avaliadas deste portal.')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toBe(
+      'Problema 2 de 2: Os elementos devem ter contraste de cor suficiente',
+    );
+  });
+
+  it('clique numa caixa do quadro abre os detalhes e leva o foco para eles', async () => {
+    renderRoute('/instituicoes/1/paginas');
+    await screen.findByRole('heading', { name: 'Problemas nesta página (2)' });
+    fromFrame({ type: 'ready' });
+    fromFrame({ type: 'select', id: 10 });
+    const heading = await screen.findByRole('heading', {
+      name: 'As imagens devem ter texto alternativo',
+      level: 3,
+    });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+    expect(screen.getByText('Problema de template')).toBeTruthy();
+    expect(screen.getByText(/80% ou mais: vem do modelo do site/)).toBeTruthy();
+  });
+
+  it('mensagem que não vem do quadro é ignorada', async () => {
+    renderRoute('/instituicoes/1/paginas');
+    await screen.findByRole('heading', { name: 'Problemas nesta página (2)' });
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: { source: 'auditoria-rf-preview', type: 'select', id: 10 },
+          source: window,
+        }),
+      );
+    });
+    expect(screen.queryByRole('region', { name: /Detalhes do problema/ })).toBeNull();
+  });
+
+  it('elemento que o quadro não achou fica sem marcação, com o motivo', async () => {
+    renderRoute('/instituicoes/1/paginas?achado=11');
+    await screen.findByRole('region', { name: 'Detalhes do problema 2' });
+    fromFrame({ type: 'ready' });
+    fromFrame({
+      type: 'resolved',
+      results: [
+        { id: 10, status: 'found' },
+        { id: 11, status: 'missing' },
+      ],
+    });
+    expect(screen.getByText('sem marcação')).toBeTruthy();
+    expect(screen.getByText(/Não foi possível localizar o elemento na página salva/)).toBeTruthy();
+  });
+
+  it('navega entre as páginas do portal; o link de um achado abre a página dele', async () => {
+    const { router } = renderRoute('/instituicoes/1/paginas?achado=12');
+    expect(await screen.findByLabelText('Página 2 de 2')).toBeTruthy();
+    expect(document.querySelector('iframe')!.getAttribute('src')).toBe('/api/v1/pages/102/preview');
+    await userEvent.click(screen.getByRole('button', { name: 'Página anterior: Página inicial' }));
+    expect(router.state.location.search).toBe('?pagina=101');
+    expect(await screen.findByLabelText('Página 1 de 2')).toBeTruthy();
+    await userEvent.selectOptions(screen.getByLabelText('Página 1 de 2'), '102');
+    expect(router.state.location.search).toBe('?pagina=102');
+  });
+
+  it('página que falhou mostra o motivo no lugar do quadro', async () => {
+    stubApi(null, {
+      routes: {
+        ...publicRoutes,
+        'GET /public/institutions/1/pages': {
+          ...viewer,
+          pages: [
+            {
+              ...viewer.pages[0]!,
+              status: 'failed',
+              previewUrl: null,
+              error: 'Tempo esgotado.',
+              markers: [],
+            },
+          ],
+        },
+      },
+    });
+    renderRoute('/instituicoes/1/paginas');
+    expect(await screen.findByText('Esta página não foi avaliada')).toBeTruthy();
+    expect(screen.getByText('Tempo esgotado.')).toBeTruthy();
+    expect(document.querySelector('iframe')).toBeNull();
+  });
+});

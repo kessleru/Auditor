@@ -1,0 +1,705 @@
+import {
+  type PageViewer as PageViewerData,
+  type PageViewerMarker,
+  type PageViewerPage,
+  pageFunctionLabels,
+} from '@auditoria-rf/contracts';
+import { ArrowLeft, ArrowRight, ExternalLink, Maximize2, Minimize2 } from 'lucide-react';
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { useSearchParams } from 'react-router';
+import { Badge, Button, cn, EmptyState, FindingPreview } from '../../components/ui';
+import { formatDate } from '../../lib/format';
+
+// Visualizador de páginas (ADR 0018): a página salva na coleta num quadro isolado, com caixas
+// sobre os elementos reprovados; tudo o que se lê fica no painel ao lado, que é a forma acessível
+// de percorrer os mesmos problemas. O quadro e o painel conversam por postMessage.
+
+type LocateStatus = 'found' | 'hidden' | 'page' | 'missing';
+
+const FROM_FRAME = 'auditoria-rf-preview';
+const TO_FRAME = 'auditoria-rf';
+
+const locateText: Record<Exclude<LocateStatus, 'found'>, string> = {
+  hidden:
+    'O elemento existe na página, mas não ocupa espaço na tela (está oculto ou tem tamanho zero): não há área para marcar.',
+  page: 'É um problema da página como um todo (por exemplo, o idioma ou o título do documento): não há área para marcar.',
+  missing:
+    'Não foi possível localizar o elemento na página salva. Ele pode estar dentro de um quadro incorporado ou ter sido criado depois do carregamento.',
+};
+
+const pageLabel = (page: PageViewerPage) =>
+  page.functionKey ? pageFunctionLabels[page.functionKey] : 'Página';
+
+const problemsText = (n: number) =>
+  n === 0 ? 'nenhum problema' : n === 1 ? '1 problema' : `${n} problemas`;
+
+/**
+ * Resumo do elemento para diferenciar itens da mesma regra: a tag e o que identifica o elemento
+ * (texto, arquivo da imagem, destino do link, tipo do campo). O parser não executa nem carrega nada.
+ */
+export function elementSummary(html: string): string {
+  const element = new DOMParser().parseFromString(html, 'text/html').body.firstElementChild;
+  if (!element) return html.slice(0, 40);
+  const tag = element.tagName.toLowerCase();
+  const src = element.getAttribute('src');
+  const text = (element.textContent ?? '').replace(/\s+/g, ' ').trim();
+  const detail =
+    (tag === 'img' && src ? src.split('/').pop() : null) ??
+    (text ||
+      element.getAttribute('aria-label') ||
+      element.getAttribute('placeholder') ||
+      element.getAttribute('href') ||
+      element.getAttribute('type') ||
+      (element.getAttribute('class') ? `.${element.getAttribute('class')!.split(' ')[0]}` : ''));
+  const short = detail && detail.length > 40 ? `${detail.slice(0, 40)}…` : detail;
+  return short ? `<${tag}> ${short}` : `<${tag}>`;
+}
+
+const severityBadge = (marker: PageViewerMarker) =>
+  marker.severity === 'critical' ? (
+    <Badge variant="critical">Crítico</Badge>
+  ) : (
+    <Badge variant="moderate">Moderado</Badge>
+  );
+
+export interface PageViewerProps {
+  viewer: PageViewerData;
+  /** Ações sobre o achado escolhido, no fim do painel (ex.: validação, na inspeção). */
+  renderActions?: (marker: PageViewerMarker) => ReactNode;
+  /** Nível do título da lista de problemas (o da página fica acima, fora daqui). */
+  headingLevel?: 2 | 3;
+}
+
+/**
+ * A página e o achado escolhidos ficam na URL (`?pagina=` e `?achado=`): dá para mandar o link de
+ * um problema e voltar pelo histórico do navegador. Só `?achado=` também serve: a página é a dele.
+ */
+export function PageViewer({ viewer, renderActions, headingLevel = 2 }: PageViewerProps) {
+  const [params, setParams] = useSearchParams();
+  const pages = viewer.pages;
+  const wantedFinding = Number(params.get('achado')) || null;
+  const wantedPage = Number(params.get('pagina')) || null;
+  const page =
+    pages.find((p) => p.pageId === wantedPage) ??
+    pages.find((p) => p.markers.some((m) => m.findingId === wantedFinding)) ??
+    pages.find((p) => p.previewUrl) ??
+    pages[0];
+  const selected = page?.markers.find((m) => m.findingId === wantedFinding) ?? null;
+
+  const choose = useCallback(
+    (pageId: number, findingId: number | null) => {
+      const next = new URLSearchParams(params);
+      next.set('pagina', String(pageId));
+      if (findingId === null) next.delete('achado');
+      else next.set('achado', String(findingId));
+      // Trocar de página entra no histórico; trocar de problema na mesma página, não.
+      setParams(next, { replace: pageId === page?.pageId, preventScrollReset: true });
+    },
+    [params, setParams, page?.pageId],
+  );
+
+  if (!page) {
+    return (
+      <EmptyState
+        headingLevel={headingLevel}
+        title="Nenhuma página para mostrar"
+        description="Este portal não tem páginas avaliadas nesta coleta."
+      />
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <PageNavigation pages={pages} current={page} onChoose={(id) => choose(id, null)} />
+      <PageBody
+        key={page.pageId}
+        viewer={viewer}
+        page={page}
+        selected={selected}
+        onSelect={(findingId) => choose(page.pageId, findingId)}
+        renderActions={renderActions}
+        headingLevel={headingLevel}
+      />
+    </div>
+  );
+}
+
+function PageNavigation({
+  pages,
+  current,
+  onChoose,
+}: {
+  pages: PageViewerPage[];
+  current: PageViewerPage;
+  onChoose: (pageId: number) => void;
+}) {
+  const selectId = useId();
+  const index = pages.indexOf(current);
+  const prev = pages[index - 1];
+  const next = pages[index + 1];
+  return (
+    <nav
+      aria-label="Páginas auditadas"
+      className="flex flex-wrap items-end gap-2 rounded-md border border-border bg-surface p-3"
+    >
+      <Button
+        variant="secondary"
+        className="min-h-10 px-3"
+        disabled={!prev}
+        aria-label={prev ? `Página anterior: ${pageLabel(prev)}` : 'Página anterior'}
+        onClick={() => prev && onChoose(prev.pageId)}
+      >
+        <ArrowLeft aria-hidden="true" size={16} strokeWidth={1.75} /> Anterior
+      </Button>
+      <div className="flex min-w-60 flex-1 flex-col gap-1">
+        <label htmlFor={selectId} className="text-label font-medium text-text">
+          Página {index + 1} de {pages.length}
+        </label>
+        <select
+          id={selectId}
+          value={current.pageId}
+          onChange={(e) => onChoose(Number(e.target.value))}
+          className="min-h-10 rounded-md border border-border-strong bg-surface px-2 text-body"
+        >
+          {pages.map((p, i) => (
+            <option key={p.pageId} value={p.pageId}>
+              {i + 1}. {pageLabel(p)} —{' '}
+              {p.previewUrl ? problemsText(p.markers.length) : 'não avaliada'}
+            </option>
+          ))}
+        </select>
+      </div>
+      <Button
+        variant="secondary"
+        className="min-h-10 px-3"
+        disabled={!next}
+        aria-label={next ? `Próxima página: ${pageLabel(next)}` : 'Próxima página'}
+        onClick={() => next && onChoose(next.pageId)}
+      >
+        Próxima <ArrowRight aria-hidden="true" size={16} strokeWidth={1.75} />
+      </Button>
+    </nav>
+  );
+}
+
+function PageBody({
+  viewer,
+  page,
+  selected,
+  onSelect,
+  renderActions,
+  headingLevel,
+}: {
+  viewer: PageViewerData;
+  page: PageViewerPage;
+  selected: PageViewerMarker | null;
+  onSelect: (findingId: number | null) => void;
+  renderActions?: PageViewerProps['renderActions'];
+  headingLevel: 2 | 3;
+}) {
+  const Heading = `h${headingLevel}` as const;
+  const SubHeading = `h${headingLevel + 1}` as 'h3' | 'h4';
+  const listHeadingId = useId();
+  const [statuses, setStatuses] = useState<Record<number, LocateStatus>>({});
+  const [announcement, setAnnouncement] = useState('');
+  const detailsHeading = useRef<HTMLHeadingElement>(null);
+  const focusOnSelect = useRef<number | null>(null);
+  const markers = page.markers;
+  const stage = useRef<HTMLDivElement>(null);
+  const [fullscreen, setFullscreen] = useState(false);
+
+  useEffect(() => {
+    const sync = () => setFullscreen(document.fullscreenElement === stage.current);
+    document.addEventListener('fullscreenchange', sync);
+    return () => document.removeEventListener('fullscreenchange', sync);
+  }, []);
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void stage.current?.requestFullscreen?.();
+  };
+
+  const select = useCallback(
+    (marker: PageViewerMarker, { fromFrame = false } = {}) => {
+      // Clique numa caixa do quadro: o foco vai para os detalhes, que é onde está o texto (depois
+      // que a URL muda e os detalhes do achado aparecem; ver o efeito abaixo).
+      focusOnSelect.current = fromFrame ? marker.findingId : null;
+      onSelect(marker.findingId);
+      setAnnouncement(`Problema ${marker.number} de ${markers.length}: ${marker.title}`);
+    },
+    [onSelect, markers.length],
+  );
+
+  useEffect(() => {
+    if (selected && focusOnSelect.current === selected.findingId) {
+      focusOnSelect.current = null;
+      detailsHeading.current?.focus();
+    }
+  }, [selected]);
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <p className="text-body text-text-muted">
+          <span className="font-medium text-text">{pageLabel(page)}</span> ·{' '}
+          <a
+            href={page.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="break-all text-accent-text underline underline-offset-2 hover:decoration-2"
+          >
+            {page.url}
+            <ExternalLink aria-hidden="true" size={14} className="ml-1 inline align-[-2px]" />
+            <span className="sr-only"> (abre o portal hoje, em nova aba)</span>
+          </a>
+        </p>
+        {viewer.collectedAt ? (
+          <p className="text-label text-text-muted">
+            Como estava na coleta de {formatDate(viewer.collectedAt)}
+          </p>
+        ) : null}
+      </div>
+
+      {page.previewUrl ? (
+        <div
+          ref={stage}
+          className={cn(
+            'grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(320px,380px)]',
+            fullscreen && 'h-screen overflow-hidden bg-canvas p-4',
+          )}
+        >
+          <PageFrame
+            fullscreen={fullscreen}
+            onToggleFullscreen={
+              typeof document !== 'undefined' && document.fullscreenEnabled
+                ? toggleFullscreen
+                : undefined
+            }
+            viewer={viewer}
+            page={page}
+            previewUrl={page.previewUrl}
+            selected={selected}
+            onResolved={setStatuses}
+            onFrameSelect={(id) => {
+              const marker = markers.find((m) => m.findingId === id);
+              if (marker) select(marker, { fromFrame: true });
+            }}
+          />
+
+          <aside
+            aria-labelledby={listHeadingId}
+            className={cn(
+              'flex flex-col gap-4 rounded-md border border-border bg-surface p-4 lg:overflow-y-auto',
+              fullscreen ? 'max-h-full overflow-y-auto' : 'lg:max-h-[calc(70vh+3.5rem)]',
+            )}
+          >
+            <Heading id={listHeadingId} className="text-section text-text">
+              Problemas nesta página ({markers.length})
+            </Heading>
+            {selected ? (
+              <MarkerDetails
+                marker={selected}
+                total={markers.length}
+                status={statuses[selected.findingId]}
+                pagesEvaluated={viewer.pages.filter((p) => p.status === 'done').length}
+                headingRef={detailsHeading}
+                Heading={SubHeading}
+                onStep={(delta) => {
+                  const next = markers[markers.indexOf(selected) + delta];
+                  if (next) select(next);
+                }}
+                actions={renderActions?.(selected)}
+              />
+            ) : markers.length > 0 ? (
+              <p className="rounded-md bg-muted p-3 text-body text-text">
+                Escolha um problema na lista abaixo, ou clique numa caixa sobre a página, para ver o
+                que é e onde está.
+              </p>
+            ) : null}
+
+            {markers.length === 0 ? (
+              <p className="text-body text-text-muted">
+                {viewer.scope === 'confirmed'
+                  ? 'Nenhum problema confirmado nesta página.'
+                  : 'O axe não encontrou violações nesta página.'}
+              </p>
+            ) : (
+              <div className="flex flex-col gap-2">
+                <SubHeading className="text-label font-medium text-text-muted">
+                  Todos os problemas desta página
+                </SubHeading>
+                <ol className="flex flex-col gap-1.5">
+                  {markers.map((marker) => (
+                    <li key={marker.findingId}>
+                      <button
+                        type="button"
+                        aria-current={marker.findingId === selected?.findingId ? 'true' : undefined}
+                        aria-label={[
+                          `${marker.number}. ${marker.title}`,
+                          elementSummary(marker.htmlSnippet),
+                          marker.severity === 'critical' ? 'Crítico' : 'Moderado',
+                          marker.validation === 'false_positive' ? 'Falso positivo' : null,
+                          statuses[marker.findingId] && statuses[marker.findingId] !== 'found'
+                            ? 'sem marcação'
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(', ')}
+                        onClick={() => select(marker)}
+                        className={cn(
+                          'flex w-full items-start gap-2.5 rounded-md border px-2.5 py-2 text-left transition-colors duration-150',
+                          marker.findingId === selected?.findingId
+                            ? 'border-accent bg-accent-soft'
+                            : 'border-transparent hover:bg-muted',
+                        )}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={cn(
+                            'mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-badge font-semibold text-white',
+                            marker.severity === 'critical' ? 'bg-critical' : 'bg-warn',
+                          )}
+                        >
+                          {marker.number}
+                        </span>
+                        <span className="flex min-w-0 flex-col gap-1">
+                          <span className="text-body text-text">{marker.title}</span>
+                          <span className="font-mono text-code break-all text-text-muted">
+                            {elementSummary(marker.htmlSnippet)}
+                          </span>
+                          <span className="flex flex-wrap items-center gap-1.5">
+                            {severityBadge(marker)}
+                            {marker.validation === 'false_positive' ? (
+                              <Badge variant="neutral">Falso positivo</Badge>
+                            ) : null}
+                            {statuses[marker.findingId] &&
+                            statuses[marker.findingId] !== 'found' ? (
+                              <span className="text-label text-text-muted">sem marcação</span>
+                            ) : null}
+                          </span>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
+          </aside>
+        </div>
+      ) : (
+        <EmptyState
+          headingLevel={headingLevel}
+          title="Esta página não foi avaliada"
+          description={page.error ?? 'A página ainda está na fila desta coleta.'}
+        />
+      )}
+      <p role="status" aria-live="polite" className="sr-only">
+        {announcement}
+      </p>
+    </div>
+  );
+}
+
+function MarkerDetails({
+  marker,
+  total,
+  status,
+  pagesEvaluated,
+  headingRef,
+  Heading,
+  onStep,
+  actions,
+}: {
+  marker: PageViewerMarker;
+  total: number;
+  status: LocateStatus | undefined;
+  pagesEvaluated: number;
+  headingRef: RefObject<HTMLHeadingElement | null>;
+  Heading: 'h3' | 'h4';
+  onStep: (delta: -1 | 1) => void;
+  actions?: ReactNode;
+}) {
+  return (
+    <section
+      aria-label={`Detalhes do problema ${marker.number}`}
+      className="motion-safe:animate-fade flex flex-col gap-3 border-b border-border pb-4"
+    >
+      <div className="flex flex-col gap-1">
+        <p className="text-label text-text-muted">
+          Problema {marker.number} de {total}
+        </p>
+        <Heading ref={headingRef} tabIndex={-1} className="text-card text-text outline-none">
+          {marker.title}
+        </Heading>
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {severityBadge(marker)}
+        <Badge variant="automated">WCAG {marker.wcagCriteria}</Badge>
+        {marker.template ? <Badge variant="partial">Problema de template</Badge> : null}
+      </div>
+      <p className="text-body text-text">{marker.description}</p>
+      {status && status !== 'found' ? (
+        <p className="rounded-md bg-muted p-3 text-label text-text">{locateText[status]}</p>
+      ) : null}
+      <p className="text-label text-text-muted">
+        Aparece em {marker.problemPages} de {pagesEvaluated}{' '}
+        {pagesEvaluated === 1 ? 'página avaliada' : 'páginas avaliadas'} deste portal
+        {marker.template ? ' (80% ou mais: vem do modelo do site)' : ''}.
+      </p>
+      {marker.evidence ? (
+        <FindingPreview
+          example={{
+            findingId: marker.findingId,
+            pageUrl: '',
+            selector: marker.selector,
+            htmlSnippet: marker.htmlSnippet,
+            // A página está ao lado: a foto repetiria o que já se vê.
+            screenshotUrl: null,
+            evidence: marker.evidence,
+          }}
+        />
+      ) : null}
+      <div className="flex flex-col gap-1">
+        <p className="text-label font-medium text-text">Código do elemento</p>
+        <pre className="max-h-40 overflow-auto rounded-md bg-muted p-2.5 font-mono text-code break-all whitespace-pre-wrap text-text">
+          {marker.htmlSnippet}
+        </pre>
+        <p className="text-label text-text-muted">
+          Seletor: <code className="font-mono text-code break-all">{marker.selector}</code>
+        </p>
+      </div>
+      <a
+        href={marker.helpUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="w-fit text-label text-accent-text underline underline-offset-2 hover:decoration-2"
+      >
+        como corrigir (documentação do axe, em inglês; abre em nova aba)
+      </a>
+      {actions}
+      <div className="flex flex-wrap gap-2 border-t border-border pt-3">
+        <Button
+          variant="secondary"
+          className="min-h-9 px-3"
+          disabled={marker.number === 1}
+          onClick={() => onStep(-1)}
+        >
+          <ArrowLeft aria-hidden="true" size={16} strokeWidth={1.75} /> Problema anterior
+        </Button>
+        <Button
+          variant="secondary"
+          className="min-h-9 px-3"
+          disabled={marker.number === total}
+          onClick={() => onStep(1)}
+        >
+          Próximo problema <ArrowRight aria-hidden="true" size={16} strokeWidth={1.75} />
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+/** Quadro com a página salva, em escala para caber na largura (ou no tamanho real). */
+function PageFrame({
+  viewer,
+  page,
+  previewUrl,
+  selected,
+  onResolved,
+  onFrameSelect,
+  fullscreen,
+  onToggleFullscreen,
+}: {
+  fullscreen: boolean;
+  /** Ausente quando o navegador não permite tela cheia. */
+  onToggleFullscreen?: () => void;
+  viewer: PageViewerData;
+  page: PageViewerPage;
+  previewUrl: string;
+  selected: PageViewerMarker | null;
+  onResolved: (statuses: Record<number, LocateStatus>) => void;
+  onFrameSelect: (findingId: number) => void;
+}) {
+  const frameRef = useRef<HTMLIFrameElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [ready, setReady] = useState(false);
+  const [fit, setFit] = useState(true);
+  const [showAll, setShowAll] = useState(true);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  const zoomName = useId();
+  const showAllId = useId();
+  const { width: vw } = viewer.viewport;
+  const scale = fit && size.width > 0 ? Math.min(1, size.width / vw) : 1;
+
+  const items = useMemo(
+    () =>
+      page.markers.map((m) => ({
+        id: m.findingId,
+        selector: m.selector,
+        severity: m.severity,
+        number: m.number,
+      })),
+    [page.markers],
+  );
+
+  const post = useCallback((message: Record<string, unknown>) => {
+    frameRef.current?.contentWindow?.postMessage({ source: TO_FRAME, ...message }, '*');
+  }, []);
+
+  useEffect(() => {
+    const box = boxRef.current;
+    if (!box || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setSize({ width: entry.contentRect.width, height: entry.contentRect.height });
+    });
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, []);
+
+  // O quadro não tem origem (sandbox): só se confia em mensagens vindas da janela dele.
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== frameRef.current?.contentWindow) return;
+      const data = event.data as { source?: string; type?: string; [key: string]: unknown };
+      if (data?.source !== FROM_FRAME) return;
+      if (data.type === 'ready') {
+        setReady(true);
+        post({ type: 'markers', items });
+      } else if (data.type === 'resolved' && Array.isArray(data.results)) {
+        const statuses: Record<number, LocateStatus> = {};
+        for (const r of data.results as { id: number; status: LocateStatus }[]) {
+          statuses[r.id] = r.status;
+        }
+        onResolved(statuses);
+      } else if (data.type === 'select' && typeof data.id === 'number') {
+        onFrameSelect(data.id);
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [items, post, onResolved, onFrameSelect]);
+
+  useEffect(() => {
+    if (ready) post({ type: 'select', id: selected?.findingId ?? null });
+  }, [ready, selected?.findingId, post]);
+
+  useEffect(() => {
+    if (ready) post({ type: 'show', all: showAll });
+  }, [ready, showAll, post]);
+
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+        <fieldset className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <legend className="float-left mr-2 text-label font-medium text-text">Tamanho</legend>
+          {[
+            { value: true, label: 'Caber na largura' },
+            { value: false, label: 'Tamanho real' },
+          ].map((option) => (
+            <label
+              key={option.label}
+              className="inline-flex min-h-6 items-center gap-1.5 text-label text-text"
+            >
+              <input
+                type="radio"
+                name={zoomName}
+                checked={fit === option.value}
+                onChange={() => setFit(option.value)}
+                className="size-4 accent-accent"
+              />
+              {option.label}
+            </label>
+          ))}
+        </fieldset>
+        <label
+          htmlFor={showAllId}
+          className="inline-flex min-h-6 items-center gap-1.5 text-label text-text"
+        >
+          <input
+            id={showAllId}
+            type="checkbox"
+            checked={showAll}
+            onChange={(e) => setShowAll(e.target.checked)}
+            className="size-4 accent-accent"
+          />
+          Mostrar as caixas de todos os problemas
+        </label>
+        {onToggleFullscreen ? (
+          <Button variant="secondary" className="min-h-9 px-3" onClick={onToggleFullscreen}>
+            {fullscreen ? (
+              <>
+                <Minimize2 aria-hidden="true" size={16} strokeWidth={1.75} /> Sair da tela cheia
+              </>
+            ) : (
+              <>
+                <Maximize2 aria-hidden="true" size={16} strokeWidth={1.75} /> Tela cheia
+              </>
+            )}
+          </Button>
+        ) : null}
+        <p className="flex items-center gap-3 text-label text-text-muted">
+          <span className="inline-flex items-center gap-1.5">
+            <span aria-hidden="true" className="inline-block size-3 border-2 border-critical" />
+            borda contínua: crítico
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              aria-hidden="true"
+              className="inline-block size-3 border-2 border-dashed border-warn"
+            />
+            tracejada: moderado
+          </span>
+        </p>
+      </div>
+      <div
+        ref={boxRef}
+        // Em tamanho real a página passa da largura: a área rola e precisa receber o foco.
+        tabIndex={fit ? undefined : 0}
+        role={fit ? undefined : 'region'}
+        aria-label={fit ? undefined : 'Página salva em tamanho real (role para os lados)'}
+        className={cn(
+          'relative min-h-105 rounded-md border border-border bg-muted',
+          fullscreen ? 'h-[calc(100vh-7rem)]' : 'h-[55vh] lg:h-[70vh]',
+          fit ? 'overflow-hidden' : 'overflow-auto',
+        )}
+      >
+        {size.height > 0 ? (
+          <iframe
+            ref={frameRef}
+            src={previewUrl}
+            // Sem allow-same-origin: o documento fica sem origem, longe dos cookies e da API.
+            sandbox="allow-scripts"
+            referrerPolicy="no-referrer"
+            title={`Página salva: ${pageLabel(page)}, com caixas sobre os problemas. A lista de problemas ao lado tem o mesmo conteúdo.`}
+            // A página do portal não é para ser navegada aqui: a lista ao lado é o caminho.
+            tabIndex={-1}
+            style={{
+              width: vw,
+              height: size.height / scale,
+              transform: `scale(${scale})`,
+              transformOrigin: '0 0',
+            }}
+            className="block border-0 bg-white"
+          />
+        ) : null}
+        {!ready ? (
+          <p className="absolute inset-0 flex items-center justify-center text-body text-text-muted">
+            Carregando a página salva…
+          </p>
+        ) : null}
+      </div>
+      <p className="text-label text-text-muted">
+        O código da página é o salvo na coleta; estilos, imagens e fontes são buscados no portal
+        agora e podem ter mudado. Nada da página roda aqui: links e formulários ficam parados.
+      </p>
+    </div>
+  );
+}

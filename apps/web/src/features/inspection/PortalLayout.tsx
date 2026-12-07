@@ -7,6 +7,7 @@ import { useInspectionSummary } from './api';
 
 export const TABS = [
   { path: 'validacao', label: 'Validação de achados' },
+  { path: 'paginas', label: 'Páginas com marcações' },
   { path: 'tarefas', label: 'Tarefas-alvo' },
   { path: 'verificacao', label: 'Verificação assistiva' },
 ] as const;
@@ -15,7 +16,7 @@ export type TabPath = (typeof TABS)[number]['path'];
 
 /**
  * Página de um portal em inspeção: contexto fixo (nome, domínio, data, "Portal N de M",
- * anterior/próximo, troca por `<select>` rotulado) e as três atividades como abas-link.
+ * anterior/próximo, troca por `<select>` rotulado) e as atividades como abas-link.
  */
 export function PortalLayout() {
   const params = useParams();
@@ -62,6 +63,7 @@ export function PortalLayout() {
       portal.findings.pending === 0
         ? 'concluída'
         : `${portal.findings.pending} ${portal.findings.pending === 1 ? 'pendente' : 'pendentes'}`,
+    paginas: `${portal.pagesEvaluated} ${portal.pagesEvaluated === 1 ? 'página' : 'páginas'}`,
     tarefas: `${portal.tasks.done} de ${portal.tasks.total}`,
     verificacao: `${portal.assistive.done} de ${portal.assistive.total} páginas`,
   };

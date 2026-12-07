@@ -1,28 +1,37 @@
+name: auditoria-rf
+
 services:
   api:
     build:
       context: ..
       dockerfile: docker/Dockerfile
+    image: auditoria-rf-api:local
+    # Roda com o usuário de quem sobe (o auditoria.sh exporta), para os arquivos em data/ não
+    # ficarem do root no Linux. Sem o script, 1000:1000 (o primeiro usuário no Linux Mint).
+    user: '${AUDITORIA_UID:-1000}:${AUDITORIA_GID:-1000}'
+    # A API só é acessada pelo nginx: nenhuma porta publicada no computador.
     expose:
       - '3333'
-    ports:
-      - '3333:3333'
     env_file:
-      # O .env não vai para o repositório: quem clona sobe sem ele, e o launcher cria um a partir
-      # do .env.example na primeira execução.
+      # O .env não vai para o repositório: quem clona sobe sem ele, e o auditoria.sh cria um a
+      # partir do .env.example na primeira execução.
       - path: ../.env
         required: false
     environment:
       NODE_ENV: production
       API_PORT: '3333'
-      WEB_ORIGIN: http://localhost:8080
+      WEB_ORIGIN: http://localhost:${AUDITORIA_PORTA:-8080}
       # O nginx do serviço web fica na frente da API: o limite de login conta o IP de quem acessa
       # (X-Forwarded-For), e o cookie de sessão só vira Secure quando o acesso é por HTTPS.
       TRUST_PROXY: uniquelocal
       DATABASE_PATH: /app/data/auditoria.sqlite
       SNAPSHOTS_DIR: /app/data/snapshots
     volumes:
+      # Banco SQLite e snapshots ficam na pasta data/ do projeto, no seu computador.
       - ../data:/app/data
+    # O Chromium usa /dev/shm; o padrão do Docker (64 MB) faz páginas grandes travarem.
+    shm_size: '1gb'
+    init: true
     restart: unless-stopped
 
   # Front estático servido por nginx, que também encaminha /api para a API: quem usa abre
@@ -31,8 +40,11 @@ services:
     build:
       context: ..
       dockerfile: docker/web.Dockerfile
+    image: auditoria-rf-web:local
     ports:
-      - '8080:80'
+      # Só no próprio computador; troque por '${AUDITORIA_PORTA:-8080}:80' para abrir na rede.
+      - '127.0.0.1:${AUDITORIA_PORTA:-8080}:80'
     depends_on:
-      - api
+      api:
+        condition: service_healthy
     restart: unless-stopped

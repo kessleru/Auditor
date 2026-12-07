@@ -20,6 +20,8 @@ import { createCollectionsRepository } from './modules/collections/collections.r
 import { createCollectionsService } from './modules/collections/collections.service.js';
 import { createInspectionsRepository } from './modules/inspections/inspections.repository.js';
 import { createInspectionsService } from './modules/inspections/inspections.service.js';
+import { createPageViewerRepository } from './modules/page-viewer/page-viewer.repository.js';
+import { createPageViewerService } from './modules/page-viewer/page-viewer.service.js';
 import { createInstitutionsRepository } from './modules/institutions/institutions.repository.js';
 import { createInstitutionsService } from './modules/institutions/institutions.service.js';
 import { createReportsRepository } from './modules/reports/reports.repository.js';
@@ -152,6 +154,11 @@ export function createServices(db: DB, options: ServiceOptions = {}) {
   const exporter = createExportService(publicReports, reportsRepository);
   const indicators = createIndicatorsService(reportsRepository);
   const findings = createFindingsService(createFindingsRepository(db), storage);
+  const pageViewer = createPageViewerService(
+    createPageViewerRepository(db),
+    reportsRepository,
+    storage,
+  );
 
   return {
     auth,
@@ -167,6 +174,7 @@ export function createServices(db: DB, options: ServiceOptions = {}) {
     exporter,
     indicators,
     findings,
+    pageViewer,
   };
 }
 

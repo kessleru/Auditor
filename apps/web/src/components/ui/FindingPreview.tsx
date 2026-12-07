@@ -4,7 +4,9 @@ import type {
   FindingExample,
   TargetSizeEvidence,
 } from '@auditoria-rf/contracts';
+import { ScanSearch } from 'lucide-react';
 import { useState } from 'react';
+import { Link } from 'react-router';
 
 const ratio = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
 const px = (value: number) => `${ratio.format(value)} px`;
@@ -143,14 +145,31 @@ function EvidenceText({ evidence }: { evidence: Exclude<FindingEvidence, Contras
  * do alvo, as medidas; na imagem, no link e no campo, o que foi lido do elemento). Sem foto nem
  * evidência (coleta antiga, elemento invisível), não mostra nada: o código continua no card.
  */
-export function FindingPreview({ example }: { example: FindingExample }) {
+export function FindingPreview({
+  example,
+  viewHref,
+}: {
+  example: FindingExample;
+  /** Visualizador da página com o problema marcado (ADR 0018); sem ele, só a foto. */
+  viewHref?: string;
+}) {
   const [photoFailed, setPhotoFailed] = useState(false);
   const photo = example.screenshotUrl && !photoFailed ? example.screenshotUrl : null;
   const { evidence } = example;
-  if (!photo && !evidence) return null;
+  const view = viewHref ? (
+    <Link
+      to={viewHref}
+      className="inline-flex min-h-9 w-fit items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3 text-label font-medium text-text hover:bg-muted"
+    >
+      <ScanSearch aria-hidden="true" size={16} strokeWidth={1.75} /> Ver na página, com o problema
+      marcado
+    </Link>
+  ) : null;
+  if (!photo && !evidence) return view;
 
   return (
     <figure className="flex flex-col gap-2">
+      {view}
       {photo ? (
         <>
           <img

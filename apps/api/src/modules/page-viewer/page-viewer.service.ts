@@ -1,0 +1,159 @@
+import { isTemplateProblem, type PageViewer, type PageViewerMarker } from '@auditoria-rf/contracts';
+import { VIEWPORT } from '../../infra/auditor/page-auditor.js';
+import { ruleTexts } from '../../infra/auditor/rule-texts.js';
+import {
+  buildPreviewDocument,
+  type PreviewDocument,
+} from '../../infra/preview/preview-document.js';
+import type { SnapshotStorage } from '../../infra/storage/snapshot-storage.js';
+import { NotFoundError } from '../../shared/errors.js';
+import { screenshotUrlOf } from '../findings/finding-example.js';
+import type { ReportsRepository } from '../reports/reports.repository.js';
+import type { PageViewerRepository } from './page-viewer.repository.js';
+
+/** Documento da página salva com as marcações, servido por `GET /pages/:id/preview`. */
+export const previewUrlOf = (pageId: number) => `/api/v1/pages/${pageId}/preview`;
+
+/** Endereços finais já lidos do resultado do axe (o arquivo é grande; o endereço não muda). */
+const MAX_CACHED_URLS = 500;
+
+/**
+ * Visualizador de páginas (ADR 0018). O auditor vê qualquer coleta, com todos os achados (e a
+ * situação de cada um); a visão pública vê só a coleta que a visão pública usa (a terminada mais
+ * recente de cada instituição; ADR 0006) e só achados confirmados.
+ */
+export function createPageViewerService(
+  repo: PageViewerRepository,
+  reports: Pick<ReportsRepository, 'finishedCollectionsOf'>,
+  storage: SnapshotStorage,
+) {
+  const finalUrls = new Map<number, string>();
+
+  const publicCollectionOf = (institutionId: number) =>
+    reports.finishedCollectionsOf(institutionId).at(-1) ?? null;
+
+  function build(
+    collection: { id: number; finishedAt: Date | null },
+    institutionId: number,
+    scope: 'confirmed' | 'all',
+  ): PageViewer {
+    const institution = repo.findInstitution(institutionId);
+    if (!institution) throw new NotFoundError('Instituição não encontrada.');
+    const pages = repo.pagesOf(collection.id, institutionId);
+    if (pages.length === 0) throw new NotFoundError('Este portal não tem páginas nesta coleta.');
+    const all = repo.findingsOf(collection.id, institutionId);
+    const shown = all.filter((f) => (scope === 'confirmed' ? f.validation === 'confirmed' : true));
+
+    // Mesmo problema em várias páginas: conta como na métrica (falso positivo não conta).
+    const evaluated = pages.filter((p) => p.status === 'done').length;
+    const pagesByProblem = new Map<string, Set<number>>();
+    for (const f of all) {
+      if (f.validation === 'false_positive') continue;
+      if (scope === 'confirmed' && f.validation !== 'confirmed') continue;
+      const set = pagesByProblem.get(f.fingerprint) ?? new Set<number>();
+      set.add(f.collectionPageId);
+      pagesByProblem.set(f.fingerprint, set);
+    }
+
+    return {
+      institution,
+      collectionId: collection.id,
+      collectedAt: collection.finishedAt?.toISOString() ?? null,
+      viewport: VIEWPORT,
+      scope,
+      pages: pages
+        // Na visão pública, só o que foi avaliado: página que falhou não tem o que mostrar.
+        .filter((p) => scope === 'all' || p.status === 'done')
+        .map((page) => {
+          const markers = shown
+            .filter((f) => f.collectionPageId === page.id)
+            .map((f, index): PageViewerMarker => {
+              const problemPages = pagesByProblem.get(f.fingerprint)?.size ?? 0;
+              return {
+                findingId: f.id,
+                number: index + 1,
+                ruleId: f.ruleId,
+                ...ruleTexts(f.ruleId, f.help),
+                helpUrl: f.helpUrl,
+                wcagCriteria: f.wcagCriteria,
+                principle: f.principle,
+                severity: f.severity,
+                validation: f.validation,
+                validationNote: scope === 'all' ? f.validationNote : null,
+                selector: f.selector,
+                htmlSnippet: f.htmlSnippet,
+                screenshotUrl: f.screenshotPath ? screenshotUrlOf(f.id) : null,
+                evidence: f.evidenceJson,
+                problemPages,
+                template: isTemplateProblem(problemPages, evaluated),
+              };
+            });
+          return {
+            pageId: page.id,
+            functionKey: page.functionKey,
+            url: page.url,
+            status: page.status,
+            error: page.error,
+            previewUrl: page.status === 'done' && page.snapshotPath ? previewUrlOf(page.id) : null,
+            markers,
+          };
+        }),
+    };
+  }
+
+  /** Endereço em que a página estava ao ser avaliada (base dos recursos relativos). */
+  async function finalUrlOf(page: { id: number; url: string; snapshotPath: string }) {
+    const cached = finalUrls.get(page.id);
+    if (cached) return cached;
+    let url = page.url;
+    try {
+      const results = JSON.parse(await storage.read(storage.resultsPathFor(page.snapshotPath)));
+      if (typeof results?.url === 'string' && results.url) url = results.url;
+    } catch {
+      // Sem o resultado bruto (coleta antiga): fica o endereço da rota.
+    }
+    if (finalUrls.size >= MAX_CACHED_URLS) finalUrls.clear();
+    finalUrls.set(page.id, url);
+    return url;
+  }
+
+  return {
+    /** Visão do auditor: qualquer coleta, todos os achados. */
+    forAuditor(collectionId: number, institutionId: number): PageViewer {
+      const collection = repo.findCollection(collectionId);
+      if (!collection) throw new NotFoundError('Coleta não encontrada.');
+      return build(collection, institutionId, 'all');
+    },
+
+    /** Visão pública: a coleta que a visão pública usa, só achados confirmados. */
+    forPublic(institutionId: number): PageViewer {
+      const collection = publicCollectionOf(institutionId);
+      if (!collection) throw new NotFoundError('Esta instituição ainda não tem coleta publicada.');
+      return build(collection, institutionId, 'confirmed');
+    },
+
+    /**
+     * A página salva com o script de marcações. Sem sessão, só páginas da coleta pública da
+     * instituição; o resto responde 404, como se não existisse.
+     */
+    async preview(pageId: number, { auditor }: { auditor: boolean }): Promise<PreviewDocument> {
+      const page = repo.findPage(pageId);
+      if (!page || page.status !== 'done' || !page.snapshotPath) {
+        throw new NotFoundError('Página não encontrada.');
+      }
+      if (!auditor && publicCollectionOf(page.institutionId)?.id !== page.collectionId) {
+        throw new NotFoundError('Página não encontrada.');
+      }
+      const snapshotPath = page.snapshotPath;
+      let html: string;
+      try {
+        html = await storage.read(snapshotPath);
+      } catch {
+        throw new NotFoundError('O arquivo desta página não está mais no disco.');
+      }
+      return buildPreviewDocument(html, await finalUrlOf({ ...page, snapshotPath }));
+    },
+  };
+}
+
+export type PageViewerService = ReturnType<typeof createPageViewerService>;

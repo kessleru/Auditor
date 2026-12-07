@@ -109,4 +109,4 @@ configurações de rede do ambiente. Passos (inalterados, ver também a ADR 0015
   e `chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell` →
   `headless_shell` (mais os arquivos `INSTALLATION_COMPLETE`) e aponte `PLAYWRIGHT_BROWSERS_PATH`
   para ela. Não rode `playwright install`.
-- Próxima ADR livre: 0018.
+- Próxima ADR livre: 0019.

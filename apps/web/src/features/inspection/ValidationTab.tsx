@@ -1,19 +1,12 @@
 import { pageFunctionLabels, type InspectionProblem, type Severity } from '@auditoria-rf/contracts';
-import { Check } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import { useOutletContext } from 'react-router';
-import { Badge, Button, Choice, FindingCard, FindingPreview, Note } from '../../components/ui';
-import { ApiError } from '../../lib/api';
+import { Badge, Choice, FindingCard, FindingPreview, Note } from '../../components/ui';
 import { QueryState } from '../results/QueryState';
-import { useInspectionFindings, useValidateFinding } from './api';
+import { useInspectionFindings } from './api';
 import { IncompleteChecks } from './IncompleteChecks';
 import type { PortalContext } from './context';
-
-const validationBadge = {
-  confirmed: { label: 'Confirmado', variant: 'good' },
-  false_positive: { label: 'Falso positivo', variant: 'neutral' },
-  pending: { label: 'Pendente', variant: 'moderate' },
-} as const;
+import { ValidationActions } from './ValidationActions';
 
 function ProblemCard({
   problem,
@@ -27,12 +20,6 @@ function ProblemCard({
   /** O botão usado some (ou o cartão sai do filtro): o foco vai para o andamento. */
   onValidated: () => void;
 }) {
-  const validate = useValidateFinding(collectionId, institutionId);
-  const [justifying, setJustifying] = useState(false);
-  const [note, setNote] = useState('');
-  const noteId = useId();
-  const status = validationBadge[problem.validation];
-
   return (
     <FindingCard
       title={problem.title}
@@ -42,7 +29,12 @@ function ProblemCard({
       principle={problem.principle}
       description={problem.description}
       pageUrl={problem.example.pageUrl}
-      preview={<FindingPreview example={problem.example} />}
+      preview={
+        <FindingPreview
+          example={problem.example}
+          viewHref={`/inspecao/${collectionId}/${institutionId}/paginas?achado=${problem.findingId}`}
+        />
+      }
       snippet={problem.example.htmlSnippet}
       template={problem.template}
       meta={
@@ -63,83 +55,15 @@ function ProblemCard({
         </a>
       }
       actions={
-        <div className="flex w-full flex-col gap-2 border-t border-border pt-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant={status.variant}>{status.label}</Badge>
-            {problem.validation !== 'false_positive' ? (
-              <>
-                {problem.validation !== 'confirmed' ? (
-                  <Button
-                    className="min-h-9"
-                    disabled={validate.isPending}
-                    aria-label={`Confirmar: ${problem.title} (${problem.example.selector})`}
-                    onClick={() =>
-                      validate.mutate(
-                        { findingId: problem.findingId, validation: 'confirmed' },
-                        { onSuccess: onValidated },
-                      )
-                    }
-                  >
-                    <Check aria-hidden="true" size={16} strokeWidth={1.75} /> Confirmar
-                  </Button>
-                ) : null}
-                <Button
-                  variant="secondary"
-                  className="min-h-9"
-                  aria-expanded={justifying}
-                  aria-controls={noteId}
-                  aria-label={`Marcar como falso positivo: ${problem.title} (${problem.example.selector})`}
-                  onClick={() => setJustifying((j) => !j)}
-                >
-                  Falso positivo
-                </Button>
-              </>
-            ) : null}
-          </div>
-          {problem.validationNote ? (
-            <p className="text-label text-text-muted">Justificativa: {problem.validationNote}</p>
-          ) : null}
-          <form
-            id={noteId}
-            hidden={!justifying || problem.validation === 'false_positive'}
-            className="motion-safe:animate-enter flex flex-col gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              validate.mutate(
-                { findingId: problem.findingId, validation: 'false_positive', note },
-                { onSuccess: onValidated },
-              );
-            }}
-          >
-            <label className="flex flex-col gap-1.5 text-label font-medium">
-              Justificativa (obrigatória, ao menos 10 caracteres; o falso positivo fica registrado e
-              não pode ser desfeito)
-              <textarea
-                value={note}
-                maxLength={1000}
-                onChange={(e) => setNote(e.target.value)}
-                rows={3}
-                className="rounded-md border border-border-strong bg-surface px-3 py-2 font-normal"
-              />
-            </label>
-            <div>
-              <Button
-                type="submit"
-                variant="secondary"
-                disabled={note.trim().length < 10 || validate.isPending}
-              >
-                Registrar falso positivo
-              </Button>
-            </div>
-          </form>
-          {validate.error ? (
-            <p role="alert" className="text-label text-critical-text">
-              {validate.error instanceof ApiError
-                ? validate.error.message
-                : 'Não foi possível salvar.'}
-            </p>
-          ) : null}
-        </div>
+        <ValidationActions
+          collectionId={collectionId}
+          institutionId={institutionId}
+          findingId={problem.findingId}
+          validation={problem.validation}
+          validationNote={problem.validationNote}
+          label={`${problem.title} (${problem.example.selector})`}
+          onValidated={onValidated}
+        />
       }
     />
   );

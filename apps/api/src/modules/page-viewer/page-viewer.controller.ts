@@ -1,0 +1,29 @@
+import type { Request, RequestHandler } from 'express';
+import { parseId } from '../../shared/params.js';
+import type { PageViewerService } from './page-viewer.service.js';
+
+export function createPageViewerController(
+  service: PageViewerService,
+  isAuditor: (req: Request) => boolean,
+) {
+  const forAuditor: RequestHandler = (req, res) => {
+    res.json(service.forAuditor(parseId(req.params.id), parseId(req.params.institutionId)));
+  };
+
+  const forPublic: RequestHandler = (req, res) => {
+    res.json(service.forPublic(parseId(req.params.id)));
+  };
+
+  const preview: RequestHandler = async (req, res) => {
+    const auditor = isAuditor(req);
+    const { html, csp } = await service.preview(parseId(req.params.id), { auditor });
+    res
+      .type('html')
+      // Substitui a CSP do helmet: esta vale só para a página salva (ver preview-document.ts).
+      .set('Content-Security-Policy', csp)
+      .set('Cache-Control', auditor ? 'private, no-store' : 'public, max-age=300')
+      .send(html);
+  };
+
+  return { forAuditor, forPublic, preview };
+}

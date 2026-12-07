@@ -1,7 +1,9 @@
 import type { PublicProblem } from '@auditoria-rf/contracts';
+import { ScanSearch } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useParams } from 'react-router';
 import {
+  ButtonLink,
   cn,
   EmptyState,
   ErrorState,
@@ -102,7 +104,12 @@ function Problems({ institutionId }: { institutionId: number }) {
                       principle={problem.principle}
                       description={problem.description}
                       pageUrl={problem.example.pageUrl}
-                      preview={<FindingPreview example={problem.example} />}
+                      preview={
+                        <FindingPreview
+                          example={problem.example}
+                          viewHref={`/instituicoes/${institutionId}/paginas?achado=${problem.example.findingId}`}
+                        />
+                      }
                       snippet={problem.example.htmlSnippet}
                       template={problem.template}
                       meta={principleText(problem)}
@@ -160,6 +167,14 @@ export function InstitutionDetailPage() {
                 ? [{ label: 'Páginas avaliadas', value: institution.pagesEvaluated }]
                 : []),
             ]}
+            actions={
+              institution.status === 'evaluated' ? (
+                <ButtonLink to={`/instituicoes/${id}/paginas`} variant="secondary">
+                  <ScanSearch aria-hidden="true" size={16} strokeWidth={1.75} /> Ver as páginas com
+                  os problemas marcados
+                </ButtonLink>
+              ) : undefined
+            }
           />
 
           {institution.status === 'not_collected' ? (

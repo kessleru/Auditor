@@ -1,6 +1,6 @@
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
-import express from 'express';
+import express, { type Request } from 'express';
 import helmet from 'helmet';
 import { env } from './config/env.js';
 import type { DB } from './db/client.js';
@@ -16,6 +16,8 @@ import { createCollectionsController } from './modules/collections/collections.c
 import { createCollectionsRoutes } from './modules/collections/collections.routes.js';
 import { createFindingsController } from './modules/findings/findings.controller.js';
 import { createFindingsRoutes } from './modules/findings/findings.routes.js';
+import { createPageViewerController } from './modules/page-viewer/page-viewer.controller.js';
+import { createPageViewerRoutes } from './modules/page-viewer/page-viewer.routes.js';
 import { healthRoutes } from './modules/health/health.routes.js';
 import { createInspectionsController } from './modules/inspections/inspections.controller.js';
 import { createInspectionsRoutes } from './modules/inspections/inspections.routes.js';
@@ -87,12 +89,10 @@ export function createApp({
   );
   api.use(createResultsRoutes(createResultsController(s.results, s.indicators), requireAuditor));
   api.use(createInspectionsRoutes(createInspectionsController(s.inspections), requireAuditor));
+  const isAuditor = (req: Request) => Boolean(s.auth.authenticate(readSessionToken(req)));
+  api.use(createFindingsRoutes(createFindingsController(s.findings, isAuditor)));
   api.use(
-    createFindingsRoutes(
-      createFindingsController(s.findings, (req) =>
-        Boolean(s.auth.authenticate(readSessionToken(req))),
-      ),
-    ),
+    createPageViewerRoutes(createPageViewerController(s.pageViewer, isAuditor), requireAuditor),
   );
   app.use('/api/v1', api);
 

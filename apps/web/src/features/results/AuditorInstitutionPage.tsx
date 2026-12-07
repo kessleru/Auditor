@@ -1,10 +1,11 @@
 import { assistiveCheckTexts, heuristicLabels } from '@auditoria-rf/contracts';
-import { Download } from 'lucide-react';
+import { Download, ScanSearch } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useParams } from 'react-router';
 import {
   Badge,
   buttonClasses,
+  ButtonLink,
   cn,
   EmptyState,
   ErrorState,
@@ -71,6 +72,10 @@ export function AuditorInstitutionPage() {
           })),
         ];
         const inspectionCount = manual.tasks.length + manual.barriers.length;
+        const pagesHref =
+          institution.status === 'evaluated' && institution.collectionId
+            ? `/coletas/${institution.collectionId}/instituicoes/${id}/paginas`
+            : null;
         const counts: Record<Filter, number> = {
           all: cards.length,
           automated: problems.length,
@@ -110,10 +115,18 @@ export function AuditorInstitutionPage() {
                   : []),
               ]}
               actions={
-                <a href={CSV_PROBLEMS_URL} download className={buttonClasses('secondary')}>
-                  <Download aria-hidden="true" size={16} strokeWidth={1.75} /> Exportar problemas
-                  (CSV)
-                </a>
+                <>
+                  {pagesHref ? (
+                    <ButtonLink to={pagesHref} variant="secondary">
+                      <ScanSearch aria-hidden="true" size={16} strokeWidth={1.75} /> Ver as páginas
+                      com os achados marcados
+                    </ButtonLink>
+                  ) : null}
+                  <a href={CSV_PROBLEMS_URL} download className={buttonClasses('secondary')}>
+                    <Download aria-hidden="true" size={16} strokeWidth={1.75} /> Exportar problemas
+                    (CSV)
+                  </a>
+                </>
               }
             />
 
@@ -207,7 +220,16 @@ export function AuditorInstitutionPage() {
                           principle={c.p.principle}
                           description={c.p.description}
                           pageUrl={c.p.example.pageUrl}
-                          preview={<FindingPreview example={c.p.example} />}
+                          preview={
+                            <FindingPreview
+                              example={c.p.example}
+                              viewHref={
+                                pagesHref
+                                  ? `${pagesHref}?achado=${c.p.example.findingId}`
+                                  : undefined
+                              }
+                            />
+                          }
                           snippet={c.p.example.htmlSnippet}
                           template={c.p.template}
                           meta={
