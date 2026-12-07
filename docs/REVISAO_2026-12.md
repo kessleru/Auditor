@@ -106,7 +106,7 @@ subida em uma máquina Linux Mint de verdade (permissões de `data/`, grupo `doc
 - [ ] Fazer uma coleta real de 1 instituição pela interface e conferir o progresso por SSE através
   do nginx (`proxy_buffering off`).
 - [ ] `./auditoria.sh backup` e copiar `data/backups` para fora do computador antes de cada rodada.
-- [ ] Atualizar o `docs/CONTINUAR.md` quando as decisões em aberto forem tomadas (próxima ADR: 0020).
+- [ ] Atualizar o `docs/CONTINUAR.md` quando as decisões em aberto forem tomadas (próxima ADR: 0022).
 
 ## 5. Mudanças desta revisão
 
@@ -117,3 +117,6 @@ subida em uma máquina Linux Mint de verdade (permissões de `data/`, grupo `doc
 - `auditoria.sh`: subir/parar/auditor/logs/status/backup/atualizar/limpar.
 - `scripts/pacote-linux.sh`: tarball só com o necessário para o Linux.
 - `README.md`: seção Linux.
+- `./auditoria.sh atualizar`: baixa só o que mudou, com backup e aviso de troca do motor.
+- Menos trabalho manual: confirmação em lote por regra (ADR 0019), novas tentativas automáticas da
+  descoberta e das páginas (ADR 0020), confirmação em lote das rotas sem dúvida (ADR 0021).
