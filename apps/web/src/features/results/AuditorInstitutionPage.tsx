@@ -16,6 +16,7 @@ import {
 } from '../../components/ui';
 import { formatDate } from '../../lib/format';
 import { CSV_PROBLEMS_URL, useAuditorInstitution } from './auditorApi';
+import { RecollectButton } from '../collections/Recollect';
 import { Breadcrumb } from './Breadcrumb';
 import { ConformityHistoryChart } from './ConformityHistoryChart';
 import { ConformitySummary } from './ConformitySummary';
@@ -134,10 +135,15 @@ export function AuditorInstitutionPage() {
               <ErrorState
                 title="Sem dado na última coleta"
                 description={noDataDescription(institution.noDataReason)}
+                action={<RecollectButton institution={institution} />}
               />
             ) : null}
             {institution.status === 'not_collected' ? (
-              <EmptyState title="Ainda não avaliado" />
+              <EmptyState
+                title="Ainda não avaliado"
+                description="Este portal ainda não passou por uma coleta."
+                action={<ButtonLink to="/auditorias/nova">Nova auditoria</ButtonLink>}
+              />
             ) : null}
 
             {institution.status === 'evaluated' ? (
@@ -181,6 +187,12 @@ export function AuditorInstitutionPage() {
                   Evolução da conformidade
                 </h2>
                 <ConformityHistoryChart entries={history} headingId={historyId} />
+                <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
+                  <RecollectButton institution={institution} />
+                  <p className="text-label text-text-muted">
+                    Nova coleta com as rotas confirmadas hoje; a anterior fica no histórico.
+                  </p>
+                </div>
               </section>
             ) : null}
 

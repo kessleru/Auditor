@@ -29,6 +29,7 @@ import {
   useRetryPage,
 } from './api';
 import { describeFailure } from './failures';
+import { RecollectButton } from './Recollect';
 
 const timeFormat = new Intl.DateTimeFormat('pt-BR', {
   hour: '2-digit',
@@ -234,6 +235,9 @@ export function CollectionPage() {
                           </Link>
                         ) : null}
                         <Badge variant={badge.variant}>{badge.label}</Badge>
+                        {finished ? (
+                          <RecollectButton institution={institution} scope={collection.scope} />
+                        ) : null}
                       </span>
                     </li>
                   );
@@ -261,6 +265,20 @@ export function CollectionPage() {
                             ? '1 página medida'
                             : `${reliability.loadTime.measured} páginas medidas`}
                           )
+                        </dd>
+                      </div>
+                    ) : null}
+                    {reliability.loadFallback > 0 ? (
+                      <div className="flex flex-col gap-1">
+                        <dt className="text-label text-text-muted">
+                          Avaliadas sem a rede ficar ociosa
+                        </dt>
+                        <dd className="text-body text-text">
+                          {reliability.loadFallback === 1
+                            ? '1 página'
+                            : `${reliability.loadFallback} páginas`}{' '}
+                          (um widget, como o VLibras, manteve a rede ativa; a análise começou após o
+                          carregamento da página)
                         </dd>
                       </div>
                     ) : null}

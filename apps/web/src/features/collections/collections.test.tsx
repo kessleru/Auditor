@@ -25,6 +25,7 @@ const page = (id: number, overrides: Partial<CollectionPage> = {}): CollectionPa
   inapplicableCount: 0,
   evaluatedAt: null,
   loadTimeMs: null,
+  loadState: null,
   attempt: 1,
   retryAt: null,
   ...overrides,
@@ -163,7 +164,7 @@ describe('falha parcial (2.2)', () => {
       },
       institutions,
       pages: [
-        page(1, { status: 'done', violationsCount: 2, loadTimeMs: 2345 }),
+        page(1, { status: 'done', violationsCount: 2, loadTimeMs: 2345, loadState: 'load' }),
         page(2, {
           status: 'failed',
           error: 'page.goto: Timeout 30000ms exceeded.',
@@ -188,6 +189,7 @@ describe('falha parcial (2.2)', () => {
     const reliability = screen.getByRole('region', { name: 'Confiabilidade da coleta' });
     expect(reliability.textContent).toContain('mediana 2,3 s · máximo 2,3 s (1 página medida)');
     expect(reliability.textContent).toContain('Tempo esgotado: 1 página');
+    expect(reliability.textContent).toContain('Avaliadas sem a rede ficar ociosa1 página');
     await expectNoAxeViolations(container);
     await userEvent.click(
       screen.getByRole('button', { name: 'Tentar novamente https://iftm.edu.br/p2' }),
@@ -195,6 +197,29 @@ describe('falha parcial (2.2)', () => {
     await waitFor(() => expect(retried).toBe(true));
     // Coleta terminada não abre SSE.
     expect(FakeEventSource.instances).toHaveLength(0);
+  });
+
+  it('coleta terminada: coleta o portal de novo, com as mesmas funções', async () => {
+    detail = {
+      collection: {
+        ...collection('completed', { done: 2 }),
+        scope: { institutionIds: [1], functions: ['home', 'admission'] },
+        finishedAt: '2026-09-22T13:20:00.000Z',
+      },
+      institutions,
+      pages: [page(1, { status: 'done' }), page(2, { status: 'done' })],
+    };
+    let sent: unknown;
+    stub({
+      'POST /collections': (init?: RequestInit) => {
+        sent = JSON.parse(String(init?.body));
+        return Response.json({ collection: { ...collection('queued', {}), id: 8 } });
+      },
+    });
+    const { router } = renderRoute('/coletas/7');
+    await userEvent.click(await screen.findByRole('button', { name: 'Coletar IFTM de novo' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/coletas/8'));
+    expect(sent).toEqual({ institutionIds: [1], functions: ['home', 'admission'] });
   });
 });
 
