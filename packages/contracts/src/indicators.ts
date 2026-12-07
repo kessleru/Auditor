@@ -15,6 +15,11 @@ export const ruleValidationSchema = z.object({
   pending: z.number().int(),
   /** Confirmados ÷ (confirmados + falsos positivos); `null` se nenhum foi validado. */
   confirmationRate: z.number().nullable(),
+  /**
+   * Regra objetiva (ADR 0025): não aceita falso positivo, então a taxa não mede acerto do axe e
+   * fica fora da taxa geral.
+   */
+  objective: z.boolean(),
 });
 export type RuleValidation = z.infer<typeof ruleValidationSchema>;
 

@@ -440,6 +440,7 @@ describe('indicadores da pesquisa (auditor)', () => {
         falsePositive: 0,
         pending: 0,
         confirmationRate: 1,
+        objective: true,
       },
       {
         ruleId: 'label',
@@ -448,6 +449,7 @@ describe('indicadores da pesquisa (auditor)', () => {
         falsePositive: 1,
         pending: 0,
         confirmationRate: 0,
+        objective: false,
       },
       {
         ruleId: 'link-name',
@@ -456,6 +458,7 @@ describe('indicadores da pesquisa (auditor)', () => {
         falsePositive: 0,
         pending: 1,
         confirmationRate: null,
+        objective: true,
       },
     ]);
     expect(rules[0]!.title).not.toBe('Images must have alternative text'); // em português
@@ -467,10 +470,10 @@ describe('indicadores da pesquisa (auditor)', () => {
       .trim()
       .split('\r\n');
     expect(lines[0]).toBe(
-      'regra,titulo,problemas,confirmados,falsos_positivos,pendentes,taxa_confirmacao',
+      'regra,titulo,problemas,confirmados,falsos_positivos,pendentes,taxa_confirmacao,objetiva',
     );
-    expect(lines[1]).toMatch(/^image-alt,.*,1,1,0,0,1\.0000$/);
-    expect(lines[3]).toMatch(/^link-name,.*,1,0,0,1,$/);
+    expect(lines[1]).toMatch(/^image-alt,.*,1,1,0,0,1\.0000,sim$/);
+    expect(lines[3]).toMatch(/^link-name,.*,1,0,0,1,,sim$/);
     const dictionary = (await agent.get('/api/v1/reports/indicators/rules-dictionary.csv')).text;
     for (const column of lines[0]!.split(',')) expect(dictionary).toContain(`${column},`);
   });
