@@ -1,4 +1,4 @@
-import { pageViewerSchema } from '@auditoria-rf/contracts';
+import { pagePassesSchema, pageViewerSchema } from '@auditoria-rf/contracts';
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -55,6 +55,18 @@ async function collected() {
         ...outcome,
         html: `<html><head><title>${url}</title></head><body><img class="logo" src="logo.png"></body></html>`,
         results: { ...outcome.results, url: `${url}/` },
+        highContrast: {
+          found: true,
+          control: 'Alto contraste',
+          controlFailsContrast: false,
+          changed: true,
+          before: 3,
+          violations: 1,
+          passes: 40,
+          incomplete: 0,
+          failing: [{ selector: 'a.rodape', html: '<a class="rodape">' }],
+          error: null,
+        },
       };
     }),
   });
@@ -169,5 +181,34 @@ describe('GET /api/v1/pages/:id/preview', () => {
     expect((await request(app).get(older.previewUrl!)).status).toBe(404);
     expect((await agent.get(older.previewUrl!)).status).toBe(200);
     expect((await request(app).get('/api/v1/pages/9999/preview')).status).toBe(404);
+  });
+});
+
+describe('alto contraste e o que passou', () => {
+  it('o auditor vê o teste de alto contraste; a visão pública não', async () => {
+    const { app, agent, institution, collectionId } = await collected();
+    const own = pageViewerSchema.parse(
+      (await agent.get(`/api/v1/collections/${collectionId}/institutions/${institution.id}/pages`))
+        .body,
+    );
+    expect(own.pages[0]!.highContrast).toMatchObject({ found: true, before: 3, violations: 1 });
+    const pub = pageViewerSchema.parse(
+      (await request(app).get(`/api/v1/public/institutions/${institution.id}/pages`)).body,
+    );
+    expect(pub.pages.every((p) => p.highContrast === null)).toBe(true);
+  });
+
+  it('lista as regras em que a página passou, com o mesmo acesso da página salva', async () => {
+    const { app, agent, institution, collectionId } = await collected();
+    const home = pageViewerSchema.parse(
+      (await agent.get(`/api/v1/collections/${collectionId}/institutions/${institution.id}/pages`))
+        .body,
+    ).pages[0]!;
+    const res = await request(app).get(home.passesUrl!);
+    expect(res.status).toBe(200);
+    const passes = pagePassesSchema.parse(res.body);
+    expect(passes.rules.map((r) => r.ruleId).sort()).toEqual(['document-title', 'html-has-lang']);
+    expect(passes.rules.find((r) => r.ruleId === 'html-has-lang')?.wcagCriteria).toBe('3.1.1');
+    expect((await request(app).get('/api/v1/pages/9999/passes')).status).toBe(404);
   });
 });

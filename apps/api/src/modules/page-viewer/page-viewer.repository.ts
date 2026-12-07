@@ -36,6 +36,7 @@ export function createPageViewerRepository(db: DB) {
           status: collectionPages.status,
           error: collectionPages.error,
           snapshotPath: collectionPages.snapshotPath,
+          highContrastJson: collectionPages.highContrastJson,
           url: routes.url,
           functionKey: pageFunctions.key,
         })
