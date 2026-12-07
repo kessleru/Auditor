@@ -268,11 +268,28 @@ export function createHttpClient({
   };
 }
 
-/** Motivo da falha de rede, com o código do sistema quando houver (ex.: ENOTFOUND). */
+/** Falhas de rede mais comuns, em português; o código do sistema vai no fim, entre colchetes. */
+const NETWORK_REASONS: Record<string, string> = {
+  UND_ERR_CONNECT_TIMEOUT:
+    'o servidor não aceitou a conexão a tempo (a rede desta máquina não chega ao portal, ou o portal está fora do ar ou bloqueando)',
+  ETIMEDOUT:
+    'o servidor não aceitou a conexão a tempo (a rede desta máquina não chega ao portal, ou o portal está fora do ar ou bloqueando)',
+  ENOTFOUND: 'o endereço não foi encontrado (DNS): domínio errado ou máquina sem internet',
+  EAI_AGAIN: 'o endereço não foi encontrado (DNS): domínio errado ou máquina sem internet',
+  ECONNREFUSED: 'o servidor recusou a conexão',
+  ECONNRESET: 'a conexão caiu no meio',
+  UND_ERR_SOCKET: 'a conexão caiu no meio',
+  EHOSTUNREACH: 'não há caminho de rede até o servidor',
+  ENETUNREACH: 'não há caminho de rede até o servidor',
+};
+
+/** Motivo da falha de rede, com o código do sistema quando houver (ex.: [ENOTFOUND]). */
 function describeNetworkError(err: unknown): string {
   const message = err instanceof Error ? err.message : String(err);
   const cause = (err as { cause?: { code?: unknown; message?: unknown } } | null)?.cause;
   if (cause && typeof cause.code === 'string') {
+    const known = NETWORK_REASONS[cause.code];
+    if (known) return `${known} [${cause.code}]`;
     return `${message} (${cause.code}${typeof cause.message === 'string' ? `: ${cause.message}` : ''})`;
   }
   return message;

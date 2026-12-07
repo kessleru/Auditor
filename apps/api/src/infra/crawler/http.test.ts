@@ -194,6 +194,37 @@ describe('createHttpClient', () => {
     expect(calls).toHaveLength(2);
   });
 
+  it.each([
+    ['UND_ERR_CONNECT_TIMEOUT', 'Connect Timeout Error', /não aceitou a conexão a tempo/],
+    ['ETIMEDOUT', 'connect ETIMEDOUT', /não aceitou a conexão a tempo/],
+    ['ENOTFOUND', 'getaddrinfo ENOTFOUND a.edu.br', /endereço não foi encontrado \(DNS\)/],
+    ['ECONNREFUSED', 'connect ECONNREFUSED', /recusou a conexão/],
+    ['ECONNRESET', 'read ECONNRESET', /conexão caiu no meio/],
+  ])(
+    'falha de rede %s vira motivo em português, com o código no fim',
+    async (code, detail, text) => {
+      const { clock, now } = fakeClock();
+      const { make } = fakeFetch({
+        'https://a.edu.br/': () => {
+          throw Object.assign(new TypeError('fetch failed'), {
+            cause: Object.assign(new Error(detail), { code }),
+          });
+        },
+      });
+      const client = createHttpClient({
+        userAgent: 'UA',
+        fetch: make(now),
+        throttle: new HostThrottle(clock),
+        sleep: clock.sleep,
+      });
+      const error = (await client.get('https://a.edu.br/').catch((err: unknown) => err)) as Error;
+      expect(error.message).toMatch(text);
+      // O código fica para quem precisa investigar (e para classificar a falha).
+      expect(error.message).toContain(`[${code}]`);
+      expect(error.message).not.toContain('fetch failed');
+    },
+  );
+
   it('em 503 ou 429, espera o Retry-After e tenta de novo', async () => {
     const { clock, now, sleeps } = fakeClock();
     let n = 0;
