@@ -64,6 +64,13 @@
       "when": 1790608431206,
       "tag": "0008_auditoria_em_montagem",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1796647710202,
+      "tag": "0009_validacao_em_lote",
+      "breakpoints": true
     }
   ]
 }

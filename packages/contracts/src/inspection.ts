@@ -117,6 +117,11 @@ export const findingValidationSchema = z
   });
 export type FindingValidationInput = z.input<typeof findingValidationSchema>;
 
+/** Confirmação em lote: todos os problemas pendentes de uma regra no portal (ADR 0019). */
+export const ruleBatchValidationSchema = z.object({ ruleId: z.string().trim().min(1).max(100) });
+export type RuleBatchValidationInput = z.input<typeof ruleBatchValidationSchema>;
+export const ruleBatchValidationResultSchema = z.object({ confirmed: z.number().int() });
+
 export const inspectionProblemSchema = z.object({
   /** Achado representante: a validação vale para todos com o mesmo fingerprint na coleta. */
   findingId: z.number().int(),
@@ -133,6 +138,8 @@ export const inspectionProblemSchema = z.object({
   occurrences: z.number().int(),
   validation: z.enum(findingValidations),
   validationNote: z.string().nullable(),
+  /** Confirmado em lote, sem abrir o cartão (ADR 0019). */
+  validatedInBatch: z.boolean(),
   example: findingExampleSchema,
 });
 export type InspectionProblem = z.infer<typeof inspectionProblemSchema>;

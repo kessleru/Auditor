@@ -1,9 +1,10 @@
 import { pageFunctionLabels, type InspectionProblem, type Severity } from '@auditoria-rf/contracts';
 import { useId, useRef, useState } from 'react';
 import { useOutletContext } from 'react-router';
-import { Badge, Choice, FindingCard, FindingPreview, Note } from '../../components/ui';
+import { Badge, Button, Choice, FindingCard, FindingPreview, Note } from '../../components/ui';
+import { ApiError } from '../../lib/api';
 import { QueryState } from '../results/QueryState';
-import { useInspectionFindings } from './api';
+import { useInspectionFindings, useValidateRule } from './api';
 import { IncompleteChecks } from './IncompleteChecks';
 import type { PortalContext } from './context';
 import { ValidationActions } from './ValidationActions';
@@ -61,11 +62,91 @@ function ProblemCard({
           findingId={problem.findingId}
           validation={problem.validation}
           validationNote={problem.validationNote}
+          validatedInBatch={problem.validatedInBatch}
           label={`${problem.title} (${problem.example.selector})`}
           onValidated={onValidated}
         />
       }
     />
+  );
+}
+
+/**
+ * Confirmação em lote (ADR 0019): com uma regra escolhida no filtro, confirma de uma vez os
+ * pendentes dela no portal. Pede confirmação antes; falso positivo continua um a um.
+ */
+function RuleBatch({
+  collectionId,
+  institutionId,
+  ruleId,
+  ruleTitle,
+  pending,
+  onDone,
+}: {
+  collectionId: number;
+  institutionId: number;
+  ruleId: string;
+  ruleTitle: string;
+  pending: number;
+  onDone: (confirmed: number) => void;
+}) {
+  const validateRule = useValidateRule(collectionId, institutionId);
+  const [asking, setAsking] = useState(false);
+  const askRef = useRef<HTMLParagraphElement>(null);
+  if (pending === 0) return null;
+  const many = pending === 1 ? 'o problema pendente' : `os ${pending} problemas pendentes`;
+  return (
+    <div className="flex w-full flex-col gap-2 border-t border-border pt-3">
+      {asking ? (
+        <>
+          <p ref={askRef} tabIndex={-1} className="text-body text-text">
+            Confirmar {many} de “{ruleTitle}” sem abrir cada um? Fica registrado como confirmação em
+            lote. Se algum for falso positivo, marque-o antes, com a justificativa.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              className="min-h-9"
+              disabled={validateRule.isPending}
+              onClick={() =>
+                validateRule.mutate(ruleId, {
+                  onSuccess: ({ confirmed }) => {
+                    setAsking(false);
+                    onDone(confirmed);
+                  },
+                })
+              }
+            >
+              {validateRule.isPending ? 'Confirmando…' : `Sim, confirmar ${pending}`}
+            </Button>
+            <Button className="min-h-9" variant="secondary" onClick={() => setAsking(false)}>
+              Cancelar
+            </Button>
+          </div>
+        </>
+      ) : (
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            className="min-h-9"
+            variant="secondary"
+            onClick={() => {
+              setAsking(true);
+              requestAnimationFrame(() => askRef.current?.focus());
+            }}
+          >
+            {pending === 1
+              ? 'Confirmar o pendente desta regra'
+              : `Confirmar os ${pending} pendentes desta regra`}
+          </Button>
+        </div>
+      )}
+      {validateRule.error ? (
+        <p role="alert" className="text-label text-critical-text">
+          {validateRule.error instanceof ApiError
+            ? validateRule.error.message
+            : 'Não foi possível confirmar. Tente de novo.'}
+        </p>
+      ) : null}
+    </div>
   );
 }
 
@@ -83,6 +164,7 @@ export function ValidationTab() {
     (!rule || p.ruleId === rule) &&
     (!severity || p.severity === severity);
   const progressRef = useRef<HTMLParagraphElement>(null);
+  const [batchMessage, setBatchMessage] = useState('');
   const focusProgress = () => requestAnimationFrame(() => progressRef.current?.focus());
   return (
     <div className="flex flex-col gap-6">
@@ -127,6 +209,9 @@ export function ValidationTab() {
                       : `${counts.problems} ${counts.problems === 1 ? 'problema exibido' : 'problemas exibidos'}`}
                   </p>
                 </div>
+                <p className="sr-only" aria-live="polite">
+                  {batchMessage}
+                </p>
                 <div className="flex w-full flex-wrap items-end gap-3">
                   <div className="flex min-w-0 flex-1 basis-64 flex-col gap-1.5">
                     <label htmlFor={ruleFilterId} className="text-label font-medium text-text">
@@ -162,6 +247,28 @@ export function ValidationTab() {
                     </select>
                   </div>
                 </div>
+                {rule ? (
+                  <RuleBatch
+                    key={rule}
+                    collectionId={collectionId}
+                    institutionId={institutionId}
+                    ruleId={rule}
+                    ruleTitle={rules.find(([id]) => id === rule)?.[1] ?? rule}
+                    pending={
+                      all.filter((p) => p.ruleId === rule && p.validation === 'pending').length
+                    }
+                    onDone={(n) => {
+                      setBatchMessage(
+                        `${n} ${n === 1 ? 'problema confirmado' : 'problemas confirmados'} em lote.`,
+                      );
+                      focusProgress();
+                    }}
+                  />
+                ) : counts.pending > 1 ? (
+                  <p className="w-full text-label text-text-muted">
+                    Para confirmar vários de uma vez, escolha uma regra no filtro.
+                  </p>
+                ) : null}
               </div>
               {onlyPending && counts.pending === 0 ? (
                 <p className="text-body text-text-muted">

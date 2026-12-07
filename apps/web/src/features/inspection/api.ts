@@ -8,6 +8,7 @@ import {
   portalAssistiveSchema,
   portalTasksSchema,
   type TaskInspectionInput,
+  ruleBatchValidationResultSchema,
 } from '@auditoria-rf/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
@@ -99,6 +100,20 @@ export function useValidateFinding(c: number, i: number) {
         method: 'PATCH',
         body: input,
         schema: z.unknown(),
+      }),
+    onSuccess: refresh,
+  });
+}
+
+/** Confirma de uma vez os pendentes de uma regra no portal (ADR 0019). */
+export function useValidateRule(c: number, i: number) {
+  const refresh = useRefresh(c, i);
+  return useMutation({
+    mutationFn: (ruleId: string) =>
+      apiRequest(`/collections/${c}/institutions/${i}/rule-validations`, {
+        method: 'POST',
+        body: { ruleId },
+        schema: ruleBatchValidationResultSchema,
       }),
     onSuccess: refresh,
   });

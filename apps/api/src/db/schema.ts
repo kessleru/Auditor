@@ -231,6 +231,8 @@ export const findings = sqliteTable(
     validationNote: text('validation_note'),
     validatedBy: integer('validated_by').references(() => users.id),
     validatedAt: timestamp('validated_at'),
+    /** Confirmado junto com os outros pendentes da mesma regra no portal (ADR 0019). */
+    validatedInBatch: integer('validated_in_batch', { mode: 'boolean' }).notNull().default(false),
   },
   (t) => [
     index('findings_collection_page_idx').on(t.collectionPageId),
