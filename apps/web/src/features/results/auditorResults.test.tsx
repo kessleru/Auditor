@@ -205,9 +205,7 @@ describe('indicadores da pesquisa', () => {
         .map((c) => c.textContent),
     ).toEqual(['10', '8', '2', '0', '80%']);
     expect(within(region!).getAllByRole('cell').at(-1)?.textContent).toBe('—');
-    expect(within(lang!).getAllByRole('cell').at(-1)?.textContent).toBe(
-      'não se aplica (objetiva)',
-    );
+    expect(within(lang!).getAllByRole('cell').at(-1)?.textContent).toBe('não se aplica (objetiva)');
     expect(screen.getByRole('link', { name: 'Exportar CSV' }).getAttribute('href')).toBe(
       '/api/v1/reports/indicators/rules.csv',
     );
