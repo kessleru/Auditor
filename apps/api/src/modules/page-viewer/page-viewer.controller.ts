@@ -25,5 +25,12 @@ export function createPageViewerController(
       .send(html);
   };
 
-  return { forAuditor, forPublic, preview };
+  const passes: RequestHandler = async (req, res) => {
+    const auditor = isAuditor(req);
+    res
+      .set('Cache-Control', auditor ? 'private, no-store' : 'public, max-age=300')
+      .json(await service.passes(parseId(req.params.id), { auditor }));
+  };
+
+  return { forAuditor, forPublic, preview, passes };
 }

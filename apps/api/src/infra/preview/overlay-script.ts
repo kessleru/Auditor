@@ -6,11 +6,14 @@
 //   { source: 'auditoria-rf', type: 'markers', items: [{ id, selector, severity, number }] }
 //   { source: 'auditoria-rf', type: 'select', id }        → rola até o elemento e destaca
 //   { source: 'auditoria-rf', type: 'show', all: boolean } → todas as caixas ou só a escolhida
+//   { source: 'auditoria-rf', type: 'passes', items: [{ selector }] } → caixas verdes do que
+//     passou numa regra (lista vazia apaga); rola até o primeiro
 // Enviadas (ao sistema), com source 'auditoria-rf-preview':
 //   { type: 'ready' }
 //   { type: 'resolved', results: [{ id, status: 'found' | 'tiny' | 'hidden' | 'page' | 'missing' }] }
 //   ('tiny': achado, mas com poucos pixels na tela, como um link vazio; a caixa é desenhada maior)
 //   { type: 'select', id }                                 → clique numa caixa
+//   { type: 'passes-resolved', shown: number }             → quantas caixas verdes apareceram
 //
 // JS puro, como texto: vai para dentro de um <script> do documento salvo. Não é uma função TS
 // convertida com toString(): o tsx do modo dev injeta auxiliares (`__name`) que o navegador não tem.
@@ -39,8 +42,11 @@ export const OVERLAY_SCRIPT = String.raw`(function overlay() {
   let showAll = true;
   let host = null;
   let layer = null;
+  let failLayer = null;
+  let passLayer = null;
+  let passMarkers = [];
 
-  const STYLE = ':host { all: initial; } .layer { position: fixed; inset: 0; pointer-events: none; z-index: 2147483647; } .box { position: absolute; box-sizing: border-box; pointer-events: auto; cursor: pointer; border: 2px solid var(--c); border-radius: 3px; background: transparent; box-shadow: 0 0 0 1px rgba(255,255,255,.9); } .box.critical { --c: #b3261e; } .box.moderate { --c: #8a5300; border-style: dashed; } .box:hover { background: color-mix(in srgb, var(--c) 12%, transparent); } .box.dim { display: none; } .box.selected { border-width: 3px; border-style: solid; z-index: 1; box-shadow: 0 0 0 2px #fff, 0 0 0 9999px rgba(17,17,17,.45); } .box.selected.pulse { animation: pulse 700ms ease-out 2; } .tag { position: absolute; top: -22px; left: -3px; display: none; font: 600 12px/18px system-ui, sans-serif; color: #fff; background: var(--c); padding: 0 6px; border-radius: 3px 3px 3px 0; white-space: nowrap; } .box.selected .tag { display: block; } @keyframes pulse { 50% { outline: 6px solid color-mix(in srgb, var(--c) 45%, transparent); } }';
+  const STYLE = ':host { all: initial; } .layer { position: fixed; inset: 0; pointer-events: none; z-index: 2147483647; } .box { position: absolute; box-sizing: border-box; pointer-events: auto; cursor: pointer; border: 2px solid var(--c); border-radius: 3px; background: transparent; box-shadow: 0 0 0 1px rgba(255,255,255,.9); } .box.critical { --c: #b3261e; } .box.moderate { --c: #8a5300; border-style: dashed; } .box:hover { background: color-mix(in srgb, var(--c) 12%, transparent); } .box.dim { display: none; } .pass { position: absolute; box-sizing: border-box; pointer-events: none; border: 2px dashed #1b7a55; border-radius: 3px; box-shadow: 0 0 0 1px rgba(255,255,255,.9); } .box.selected { border-width: 3px; border-style: solid; z-index: 1; box-shadow: 0 0 0 2px #fff, 0 0 0 9999px rgba(17,17,17,.45); } .box.selected.pulse { animation: pulse 700ms ease-out 2; } .tag { position: absolute; top: -22px; left: -3px; display: none; font: 600 12px/18px system-ui, sans-serif; color: #fff; background: var(--c); padding: 0 6px; border-radius: 3px 3px 3px 0; white-space: nowrap; } .box.selected .tag { display: block; } @keyframes pulse { 50% { outline: 6px solid color-mix(in srgb, var(--c) 45%, transparent); } }';
 
   function ensureLayer() {
     if (layer) return layer;
@@ -52,6 +58,9 @@ export const OVERLAY_SCRIPT = String.raw`(function overlay() {
     style.textContent = STYLE;
     layer = document.createElement('div');
     layer.className = 'layer';
+    passLayer = document.createElement('div');
+    failLayer = document.createElement('div');
+    layer.append(passLayer, failLayer);
     root.append(style, layer);
     return layer;
   }
@@ -79,25 +88,28 @@ export const OVERLAY_SCRIPT = String.raw`(function overlay() {
   function schedule() {
     if (!frame) frame = requestAnimationFrame(draw);
   }
+  function place(style, rect) {
+    // Elemento de poucos pixels (link vazio): a caixa fica com no mínimo 12 px, centrada nele.
+    const width = Math.max(rect.width, 12) + 4;
+    const height = Math.max(rect.height, 12) + 4;
+    style.left = rect.left + rect.width / 2 - width / 2 + 'px';
+    style.top = rect.top + rect.height / 2 - height / 2 + 'px';
+    style.width = width + 'px';
+    style.height = height + 'px';
+  }
   function draw() {
     frame = 0;
+    for (const pass of passMarkers) place(pass.box.style, pass.element.getBoundingClientRect());
     for (const marker of markers) {
-      const rect = marker.element.getBoundingClientRect();
-      const style = marker.box.style;
-      // Elemento de poucos pixels (link vazio): a caixa fica com no mínimo 12 px, centrada nele.
-      const width = Math.max(rect.width, 12) + 4;
-      const height = Math.max(rect.height, 12) + 4;
-      style.left = rect.left + rect.width / 2 - width / 2 + 'px';
-      style.top = rect.top + rect.height / 2 - height / 2 + 'px';
-      style.width = width + 'px';
-      style.height = height + 'px';
+      place(marker.box.style, marker.element.getBoundingClientRect());
       marker.box.classList.toggle('selected', marker.id === selected);
       marker.box.classList.toggle('dim', !showAll && marker.id !== selected);
     }
   }
 
   function setMarkers(items) {
-    const target = ensureLayer();
+    ensureLayer();
+    const target = failLayer;
     target.replaceChildren();
     markers = [];
     const results = items.map((item) => {
@@ -121,6 +133,29 @@ export const OVERLAY_SCRIPT = String.raw`(function overlay() {
       return { id: item.id, status };
     });
     send({ type: 'resolved', results });
+    schedule();
+  }
+
+  function setPasses(items) {
+    ensureLayer();
+    passLayer.replaceChildren();
+    passMarkers = [];
+    for (const item of items) {
+      const { status, element } = resolve(String(item.selector || ''));
+      if ((status !== 'found' && status !== 'tiny') || !element) continue;
+      const box = document.createElement('div');
+      box.className = 'pass';
+      passLayer.append(box);
+      passMarkers.push({ element, box });
+    }
+    if (passMarkers[0]) {
+      passMarkers[0].element.scrollIntoView({
+        block: 'center',
+        inline: 'nearest',
+        behavior: reduceMotion ? 'auto' : 'smooth',
+      });
+    }
+    send({ type: 'passes-resolved', shown: passMarkers.length });
     schedule();
   }
 
@@ -150,6 +185,8 @@ export const OVERLAY_SCRIPT = String.raw`(function overlay() {
       setMarkers(data.items);
     } else if (data.type === 'select') {
       select(typeof data.id === 'number' ? data.id : null);
+    } else if (data.type === 'passes' && Array.isArray(data.items)) {
+      setPasses(data.items);
     } else if (data.type === 'show') {
       showAll = data.all !== false;
       schedule();

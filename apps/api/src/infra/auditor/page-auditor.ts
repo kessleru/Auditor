@@ -6,6 +6,7 @@ import { MIN_REQUEST_INTERVAL_MS } from '../crawler/http.js';
 import { type HostThrottle, sharedHostThrottle } from '../crawler/throttle.js';
 import { isWithinDomain } from '../crawler/url.js';
 import { type ElementFacts, FACT_RULES, selectorOf } from './axe-mapping.js';
+import { checkHighContrast, type HighContrastCheck } from './high-contrast.js';
 
 // Auditoria automatizada de uma página (seção 3.2 do plano).
 
@@ -46,6 +47,8 @@ export type AuditOutcome =
       loadTimeMs: number | null;
       /** O que o navegador leu dos elementos reprovados, por seletor (completa a evidência). */
       elementFacts: Record<string, ElementFacts>;
+      /** Teste do modo de alto contraste do portal (ADR 0022); não entra na métrica principal. */
+      highContrast?: HighContrastCheck;
     }
   | { ok: false; httpStatus: number | null; error: string };
 
@@ -392,6 +395,8 @@ export function createPlaywrightAuditor({
           const loadTimeMs = await measureLoadTime(page);
           const elementFacts = await readElementFacts(page, results.violations);
           const screenshots = await captureElements(page, results.violations);
+          // Por último: o clique muda a página, e tudo acima já foi lido como ela abriu.
+          const highContrast = await checkHighContrast(page, results);
           return {
             ok: true,
             httpStatus,
@@ -401,6 +406,7 @@ export function createPlaywrightAuditor({
             screenshots,
             loadTimeMs,
             elementFacts,
+            highContrast,
           };
         } catch (err) {
           // Desafio que nunca termina de carregar (tempo esgotado já no outro domínio): o motivo

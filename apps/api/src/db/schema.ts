@@ -207,6 +207,8 @@ export const collectionPages = sqliteTable(
     attempt: integer('attempt').notNull().default(1),
     /** Nova tentativa automática: só sai da fila a partir deste momento. */
     notBefore: timestamp('not_before'),
+    /** Teste do modo de alto contraste do portal, em JSON (ADR 0022); fora da métrica principal. */
+    highContrastJson: text('high_contrast_json'),
   },
   (t) => [
     unique().on(t.collectionId, t.routeId),

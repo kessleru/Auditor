@@ -85,6 +85,13 @@
       "when": 1796648137913,
       "tag": "0011_novas_tentativas_das_paginas",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1796681606869,
+      "tag": "0012_alto_contraste",
+      "breakpoints": true
     }
   ]
 }

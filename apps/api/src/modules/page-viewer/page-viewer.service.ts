@@ -1,4 +1,13 @@
-import { isTemplateProblem, type PageViewer, type PageViewerMarker } from '@auditoria-rf/contracts';
+import {
+  highContrastSchema,
+  isTemplateProblem,
+  type HighContrast,
+  type PagePasses,
+  type PageViewer,
+  type PageViewerMarker,
+} from '@auditoria-rf/contracts';
+import type { AxeResults } from 'axe-core';
+import { criteriaFromTags, selectorOf } from '../../infra/auditor/axe-mapping.js';
 import { VIEWPORT } from '../../infra/auditor/page-auditor.js';
 import { ruleTexts } from '../../infra/auditor/rule-texts.js';
 import {
@@ -13,6 +22,20 @@ import type { PageViewerRepository } from './page-viewer.repository.js';
 
 /** Documento da página salva com as marcações, servido por `GET /pages/:id/preview`. */
 export const previewUrlOf = (pageId: number) => `/api/v1/pages/${pageId}/preview`;
+
+export const passesUrlOf = (pageId: number) => `/api/v1/pages/${pageId}/passes`;
+
+const MAX_PASS_NODES = 50;
+
+function parseHighContrast(json: string | null): HighContrast | null {
+  if (!json) return null;
+  try {
+    const parsed = highContrastSchema.safeParse(JSON.parse(json));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
 
 /** Endereços finais já lidos do resultado do axe (o arquivo é grande; o endereço não muda). */
 const MAX_CACHED_URLS = 500;
@@ -88,14 +111,17 @@ export function createPageViewerService(
                 template: isTemplateProblem(problemPages, evaluated),
               };
             });
+          const evaluatedPage = page.status === 'done' && !!page.snapshotPath;
           return {
             pageId: page.id,
             functionKey: page.functionKey,
             url: page.url,
             status: page.status,
             error: page.error,
-            previewUrl: page.status === 'done' && page.snapshotPath ? previewUrlOf(page.id) : null,
+            previewUrl: evaluatedPage ? previewUrlOf(page.id) : null,
             markers,
+            highContrast: scope === 'all' ? parseHighContrast(page.highContrastJson) : null,
+            passesUrl: evaluatedPage ? passesUrlOf(page.id) : null,
           };
         }),
     };
@@ -130,6 +156,40 @@ export function createPageViewerService(
       const collection = publicCollectionOf(institutionId);
       if (!collection) throw new NotFoundError('Esta instituição ainda não tem coleta publicada.');
       return build(collection, institutionId, 'confirmed');
+    },
+
+    /**
+     * Regras em que a página passou, lidas do resultado bruto do axe. Mesmo acesso da página
+     * salva: sem sessão, só páginas da coleta pública.
+     */
+    async passes(pageId: number, { auditor }: { auditor: boolean }): Promise<PagePasses> {
+      const page = repo.findPage(pageId);
+      if (!page || page.status !== 'done' || !page.snapshotPath) {
+        throw new NotFoundError('Página não encontrada.');
+      }
+      if (!auditor && publicCollectionOf(page.institutionId)?.id !== page.collectionId) {
+        throw new NotFoundError('Página não encontrada.');
+      }
+      let results: AxeResults;
+      try {
+        results = JSON.parse(await storage.read(storage.resultsPathFor(page.snapshotPath)));
+      } catch {
+        throw new NotFoundError('O resultado desta página não está mais no disco.');
+      }
+      const rules = (results.passes ?? [])
+        .map((rule) => ({
+          ruleId: rule.id,
+          title: ruleTexts(rule.id, rule.help).title,
+          wcagCriteria: criteriaFromTags(rule.tags).join(', '),
+          helpUrl: rule.helpUrl,
+          count: rule.nodes.length,
+          nodes: rule.nodes.slice(0, MAX_PASS_NODES).map((n) => ({
+            selector: selectorOf(n.target),
+            html: n.html.slice(0, 300),
+          })),
+        }))
+        .sort((a, b) => b.count - a.count || a.title.localeCompare(b.title, 'pt-BR'));
+      return { pageId, rules };
     },
 
     /**

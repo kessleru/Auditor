@@ -29,6 +29,44 @@ export const pageViewerMarkerSchema = z.object({
 });
 export type PageViewerMarker = z.infer<typeof pageViewerMarkerSchema>;
 
+/**
+ * Teste do modo de alto contraste do próprio portal (ADR 0022): o motor acha o botão, clica e
+ * mede só a regra de contraste de novo. Fica à parte; a métrica principal não muda.
+ */
+export const highContrastSchema = z.object({
+  found: z.boolean(),
+  control: z.string().nullable(),
+  /** O próprio botão reprova em contraste (técnica G174 exige que ele seja legível). */
+  controlFailsContrast: z.boolean().nullable(),
+  changed: z.boolean(),
+  /** Elementos reprovados em contraste antes do clique. */
+  before: z.number().int().nonnegative(),
+  violations: z.number().int().nonnegative(),
+  passes: z.number().int().nonnegative(),
+  incomplete: z.number().int().nonnegative(),
+  failing: z.array(z.object({ selector: z.string(), html: z.string() })),
+  error: z.string().nullable(),
+});
+export type HighContrast = z.infer<typeof highContrastSchema>;
+
+/** Uma regra em que a página passou, com os elementos aprovados (para conferir na página). */
+export const pagePassSchema = z.object({
+  ruleId: z.string(),
+  title: z.string(),
+  wcagCriteria: z.string(),
+  helpUrl: z.string(),
+  /** Quantos elementos passaram; `nodes` traz no máximo 50. */
+  count: z.number().int().nonnegative(),
+  nodes: z.array(z.object({ selector: z.string(), html: z.string() })),
+});
+export type PagePass = z.infer<typeof pagePassSchema>;
+
+export const pagePassesSchema = z.object({
+  pageId: z.number().int(),
+  rules: z.array(pagePassSchema),
+});
+export type PagePasses = z.infer<typeof pagePassesSchema>;
+
 export const pageViewerPageSchema = z.object({
   pageId: z.number().int(),
   functionKey: z.enum(pageFunctionKeys).nullable(),
@@ -39,6 +77,10 @@ export const pageViewerPageSchema = z.object({
   /** Documento da página salva com as marcações; `null` sem snapshot (falhou ou na fila). */
   previewUrl: z.string().nullable(),
   markers: z.array(pageViewerMarkerSchema),
+  /** Só para o auditor; `null` em coleta anterior ao teste ou na visão pública. */
+  highContrast: highContrastSchema.nullable(),
+  /** Endereço da lista do que passou (`GET /pages/:id/passes`); `null` sem página avaliada. */
+  passesUrl: z.string().nullable(),
 });
 export type PageViewerPage = z.infer<typeof pageViewerPageSchema>;
 
