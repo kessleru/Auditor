@@ -34,6 +34,25 @@ beforeAll(async () => {
       <style>p{color:#aaa;background:#fff} .contraste p{color:#fff;background:#000}</style>
       <body><main><h1>Portal</h1><button type="button" onclick="document.body.classList.toggle('contraste')">Alto contraste</button>
       <p>Texto claro demais</p><p>Outro texto claro</p></main></body></html>`,
+    // Páginas que não são o conteúdo do portal (ADR 0023).
+    '/desafio-local':
+      '<!doctype html><html lang="en"><title>Just a moment...</title><h1>Checking your browser</h1>',
+    '/sumiu':
+      '<!doctype html><html lang="pt-BR"><title>Página não encontrada</title><main><h1>Página não encontrada</h1><p>Use a busca.</p></main>',
+    '/restrito': { status: 302, body: '', location: '/accounts/login/?next=/restrito' },
+    '/accounts/login/?next=/restrito':
+      '<!doctype html><html lang="pt-BR"><title>Entrar</title><form><label>Senha <input type="password"></label></form>',
+    '/redireciona-por-script': `<!doctype html><html lang="pt-BR"><title>Aguarde</title><p>Aguarde…</p><script>setTimeout(() => location.href = '/conforme', 300)</script>`,
+    '/conteudo-tardio': `<!doctype html><html lang="pt-BR"><title>App</title><main><h1 id="t"></h1></main><script>setTimeout(() => document.getElementById('t').textContent = 'Conteúdo que chegou depois', 2500)</script>`,
+    '/trava': `<!doctype html><html lang="pt-BR"><title>Trava</title><main><h1>Trava</h1><p>texto</p></main><script>addEventListener('load', () => setTimeout(() => { while (true) {} }, 50))</script>`,
+    // Widget que nunca deixa a rede ociosa (VLibras, chat): recua para o evento load.
+    '/widget-sem-fim': `<!doctype html><html lang="pt-BR"><title>Portal</title><main><h1>Portal</h1><p>Notícias</p></main><script>setInterval(() => fetch('/conforme?' + Math.random()), 200)</script>`,
+    // Banner que aparece com fade infinito: sem congelar, o texto preto sai com contraste baixo.
+    '/fade': `<!doctype html><html lang="pt-BR"><title>Portal</title><style>@keyframes f{from{opacity:0}to{opacity:1}} .s{animation:f 4s infinite}</style><main><h1>Portal</h1><p class="s" style="color:#000">Slide do banner</p></main>`,
+    // Variações do controle de alto contraste.
+    '/contraste-so': `<!doctype html><html lang="pt-BR"><title>Portal</title><style>p{color:#aaa} .c p{color:#fff;background:#000}</style><body><main><h1>Portal</h1><a href="#" onclick="document.body.classList.toggle('c');return false">Contraste</a><p>Texto claro</p></main></body></html>`,
+    '/contraste-menu': `<!doctype html><html lang="pt-BR"><title>Portal</title><style>p{color:#aaa} .c p{color:#fff;background:#000} .m{display:none}</style><body><main><h1>Portal</h1><div class="m"><button onclick="document.body.classList.toggle('c')">Alto contraste</button></div><p>Texto claro</p></main></body></html>`,
+    '/contraste-filtro': `<!doctype html><html lang="pt-BR"><title>Portal</title><style>p{color:#aaa}</style><body><main><h1>Portal</h1><button onclick="document.documentElement.style.filter='invert(1)'">Alto contraste</button><p>Texto claro</p></main></body></html>`,
     // Aviso de cookies fixo no rodapé, por cima de um link sem nome que já está na janela.
     '/aviso-cookies': `<!doctype html><html lang="pt-BR"><title>Aviso</title><body style="height:3000px;margin:0">
       <main><h1>Portal</h1><a id="alvo" href="/x" style="position:absolute;top:640px;left:20px;width:200px;height:40px;background:#00ff00"></a></main>
@@ -206,6 +225,69 @@ describe('createPlaywrightAuditor', { timeout: 60_000 }, () => {
     const outcome = await auditor.audit(`${site.origin}/conforme`);
     if (!outcome.ok) throw new Error(outcome.error);
     expect(outcome.highContrast).toMatchObject({ found: false, error: null });
+  });
+
+  it('desafio antirrobô no próprio domínio, 404 disfarçado e login viram falha, sem auditar', async () => {
+    const challenge = await auditor.audit(`${site.origin}/desafio-local`);
+    expect(challenge.ok ? null : challenge.error).toMatch(/^Desafio antirrobô/);
+    const gone = await auditor.audit(`${site.origin}/sumiu`);
+    expect(gone.ok ? null : gone.error).toMatch(/^404 disfarçado/);
+    const login = await auditor.audit(`${site.origin}/restrito`);
+    expect(login.ok ? null : login.error).toMatch(/^A página exige login/);
+  });
+
+  it('segue o redirecionamento por script e espera o conteúdo que chega depois', async () => {
+    const moved = await auditor.audit(`${site.origin}/redireciona-por-script`);
+    if (!moved.ok) throw new Error(moved.error);
+    expect(moved.finalUrl).toBe(`${site.origin}/conforme`);
+    const late = await auditor.audit(`${site.origin}/conteudo-tardio`);
+    if (!late.ok) throw new Error(late.error);
+    expect(late.html).toContain('Conteúdo que chegou depois');
+  });
+
+  it('alto contraste: só "Contraste", escondido num menu e por filtro', async () => {
+    const only = await auditor.audit(`${site.origin}/contraste-so`);
+    if (!only.ok) throw new Error(only.error);
+    expect(only.highContrast).toMatchObject({ found: true, detection: 'name', violations: 0 });
+    const menu = await auditor.audit(`${site.origin}/contraste-menu`);
+    if (!menu.ok) throw new Error(menu.error);
+    expect(menu.highContrast).toMatchObject({ found: true, detection: 'hidden', changed: true });
+    expect(menu.highContrast?.violations).toBe(0);
+    const filter = await auditor.audit(`${site.origin}/contraste-filtro`);
+    if (!filter.ok) throw new Error(filter.error);
+    expect(filter.highContrast).toMatchObject({ found: true, changed: true, usesFilter: true });
+  });
+
+  it('widget que nunca deixa a rede ociosa: avalia depois do load e registra o recuo', async () => {
+    const outcome = await auditor.audit(`${site.origin}/widget-sem-fim`);
+    if (!outcome.ok) throw new Error(outcome.error);
+    expect(outcome.loadState).toBe('load');
+    const normal = await auditor.audit(`${site.origin}/conforme`);
+    expect(normal.ok && normal.loadState).toBe('networkidle');
+  });
+
+  it('congela animações no estado final: fade não vira falso positivo de contraste', async () => {
+    for (let i = 0; i < 3; i++) {
+      const outcome = await auditor.audit(`${site.origin}/fade`);
+      if (!outcome.ok) throw new Error(outcome.error);
+      expect(outcome.results.violations.map((v) => v.id)).not.toContain('color-contrast');
+    }
+  });
+
+  it('página que trava o navegador é interrompida, sem travar a coleta', async () => {
+    const quick = createPlaywrightAuditor({
+      userAgent: 'AuditoriaRF/1.0 (+teste)',
+      throttle: new HostThrottle(),
+      minIntervalMs: 0,
+      navigationTimeoutMs: 5_000,
+      analysisBudgetMs: 5_000,
+    });
+    try {
+      const outcome = await quick.audit(`${site.origin}/trava`);
+      expect(outcome.ok ? null : outcome.error).toMatch(/passou de 10 s e foi interrompida/);
+    } finally {
+      await quick.close();
+    }
   });
 
   it('erro HTTP vira falha com o status', async () => {

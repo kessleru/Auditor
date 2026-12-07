@@ -7,6 +7,7 @@ import { type HostThrottle, sharedHostThrottle } from '../crawler/throttle.js';
 import { isWithinDomain } from '../crawler/url.js';
 import { type ElementFacts, FACT_RULES, selectorOf } from './axe-mapping.js';
 import { checkHighContrast, type HighContrastCheck } from './high-contrast.js';
+import { freezeAnimations, settleAndCheck } from './page-checks.js';
 
 // Auditoria automatizada de uma página (seção 3.2 do plano).
 
@@ -43,6 +44,8 @@ export type AuditOutcome =
       html: string;
       results: AxeResults;
       screenshots: ElementScreenshot[];
+      /** `networkidle` ou `load` (recuo: a rede nunca ficou ociosa; ADR 0023). */
+      loadState?: 'networkidle' | 'load';
       /** Tempo até o fim do evento `load`, em ms; `null` se o navegador não informou. */
       loadTimeMs: number | null;
       /** O que o navegador leu dos elementos reprovados, por seletor (completa a evidência). */
@@ -53,6 +56,11 @@ export type AuditOutcome =
   | { ok: false; httpStatus: number | null; error: string };
 
 export const MAX_SCREENSHOTS_PER_PAGE = 30;
+/**
+ * Teto da análise de uma página depois da navegação (axe, fotos, alto contraste). Página que
+ * trava o navegador (laço infinito de script) é interrompida aqui; antes, travava a coleta.
+ */
+export const PAGE_ANALYSIS_BUDGET_MS = 120_000;
 const SCREENSHOT_MARGIN_PX = 16;
 const MAX_SCREENSHOT_HEIGHT_PX = 600;
 const HIGHLIGHT_ATTRIBUTE = 'data-auditoria-rf-alvo';
@@ -254,6 +262,8 @@ export function offDomainReason(pageUrl: string, domain: string | undefined): st
 
 export interface PlaywrightAuditorOptions {
   userAgent: string;
+  /** Teto da análise depois da navegação (padrão `PAGE_ANALYSIS_BUDGET_MS`). */
+  analysisBudgetMs?: number;
   throttle?: HostThrottle;
   minIntervalMs?: number;
   navigationTimeoutMs?: number;
@@ -317,6 +327,7 @@ export function createPlaywrightAuditor({
   throttle = sharedHostThrottle,
   minIntervalMs = MIN_REQUEST_INTERVAL_MS,
   navigationTimeoutMs = NAVIGATION_TIMEOUT_MS,
+  analysisBudgetMs = PAGE_ANALYSIS_BUDGET_MS,
   proxy,
   launch = () => chromium.launch(proxy ? { proxy: { server: proxy } } : {}),
 }: PlaywrightAuditorOptions): PageAuditor {
@@ -358,16 +369,32 @@ export function createPlaywrightAuditor({
       for (let attempt = 1; attempt <= 2; attempt++) {
         let context: BrowserContext | undefined;
         let page: Page | undefined;
+        let stuck = false;
+        const watchdog = setTimeout(() => {
+          stuck = true;
+          void context?.close().catch(() => {});
+        }, navigationTimeoutMs + analysisBudgetMs);
         try {
           context = await (
             await getBrowser()
           ).newContext({ viewport: VIEWPORT, userAgent, locale: 'pt-BR' });
           page = await context.newPage();
           await throttle.wait(host, minIntervalMs);
+          // Rede ociosa como no plano (seção 3); se um widget (VLibras, chat, analytics) nunca a
+          // deixar ociosa, recua para o evento load dentro do mesmo prazo (ADR 0023).
+          const started = Date.now();
           const response = await page.goto(url, {
-            waitUntil: 'networkidle',
+            waitUntil: 'load',
             timeout: navigationTimeoutMs,
           });
+          const loadState = await page
+            .waitForLoadState('networkidle', {
+              timeout: Math.max(1_000, navigationTimeoutMs - (Date.now() - started)),
+            })
+            .then(
+              () => 'networkidle' as const,
+              () => 'load' as const,
+            );
           const httpStatus = response?.status() ?? null;
           const offDomain = offDomainReason(page.url(), domain);
           if (offDomain) return { ok: false, httpStatus, error: offDomain };
@@ -382,6 +409,13 @@ export function createPlaywrightAuditor({
               error: `A URL não é uma página HTML (${contentType?.split(';')[0]}).`,
             };
           }
+          const unusable = await settleAndCheck(page, url);
+          // Redirecionamento por script durante a espera também conta.
+          const offDomainLater = offDomainReason(page.url(), domain);
+          if (offDomainLater) return { ok: false, httpStatus, error: offDomainLater };
+          if (unusable) return { ok: false, httpStatus, error: unusable };
+          // Animação no meio do ciclo (fade de carrossel) dava contraste diferente a cada coleta.
+          await freezeAnimations(page);
           const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
           if (results.testEngine.version !== AXE_VERSION) {
             // Protege a reprodutibilidade: a versão gravada na coleta tem de ser a executada.
@@ -407,8 +441,16 @@ export function createPlaywrightAuditor({
             loadTimeMs,
             elementFacts,
             highContrast,
+            loadState,
           };
         } catch (err) {
+          if (stuck) {
+            return {
+              ok: false,
+              httpStatus: null,
+              error: `A análise da página passou de ${Math.round((navigationTimeoutMs + analysisBudgetMs) / 1000)} s e foi interrompida (página muito grande ou travada por script).`,
+            };
+          }
           // Desafio que nunca termina de carregar (tempo esgotado já no outro domínio): o motivo
           // real é o redirecionamento, não a lentidão.
           const offDomain = page && !page.isClosed() ? offDomainReason(page.url(), domain) : null;
@@ -416,6 +458,7 @@ export function createPlaywrightAuditor({
           lastError = err;
           if (!isTransientFailure(err)) break;
         } finally {
+          clearTimeout(watchdog);
           await context?.close().catch(() => {});
         }
       }

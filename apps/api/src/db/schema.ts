@@ -209,6 +209,8 @@ export const collectionPages = sqliteTable(
     notBefore: timestamp('not_before'),
     /** Teste do modo de alto contraste do portal, em JSON (ADR 0022); fora da métrica principal. */
     highContrastJson: text('high_contrast_json'),
+    /** `networkidle` ou `load` (recuo quando a rede nunca fica ociosa; ADR 0023). */
+    loadState: text('load_state', { enum: ['networkidle', 'load'] }),
   },
   (t) => [
     unique().on(t.collectionId, t.routeId),

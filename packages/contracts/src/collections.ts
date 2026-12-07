@@ -70,6 +70,12 @@ export const collectionPageSchema = z.object({
   evaluatedAt: z.string().nullable(),
   /** Tempo até o evento `load` da página, medido pelo navegador (Navigation Timing), em ms. */
   loadTimeMs: z.number().int().nullable(),
+  /**
+   * Quando a análise começou (ADR 0023): `networkidle` (a rede ficou ociosa, o normal) ou `load`
+   * (recuo: um widget nunca deixou a rede ociosa e a página foi avaliada depois do evento load).
+   * `null` em coleta antiga ou página não avaliada.
+   */
+  loadState: z.enum(['networkidle', 'load']).nullable(),
   /** Tentativa da página (1 = a primeira; depois, novas tentativas automáticas). */
   attempt: z.number().int(),
   /** Nova tentativa automática agendada para este momento; `null` fora disso. */

@@ -18,9 +18,12 @@ export interface CollectionReliability {
   failures: { kind: PageFailureKind; count: number }[];
   /** Tempo de carregamento das páginas avaliadas que o navegador mediu; `null` se nenhuma. */
   loadTime: { measured: number; medianMs: number; maxMs: number } | null;
+  /** Páginas avaliadas pelo recuo (a rede nunca ficou ociosa; ADR 0023). */
+  loadFallback: number;
 }
 
-type ReliabilityPage = Pick<CollectionPage, 'status' | 'failureKind' | 'loadTimeMs'>;
+type ReliabilityPage = Pick<CollectionPage, 'status' | 'failureKind' | 'loadTimeMs'> &
+  Partial<Pick<CollectionPage, 'loadState'>>;
 
 export function summarizeReliability(pages: readonly ReliabilityPage[]): CollectionReliability {
   const counts = new Map<PageFailureKind, number>();
@@ -50,5 +53,6 @@ export function summarizeReliability(pages: readonly ReliabilityPage[]): Collect
               : Math.round(((times[middle - 1] as number) + (times[middle] as number)) / 2),
           maxMs: times[times.length - 1] as number,
         };
-  return { failures, loadTime };
+  const loadFallback = pages.filter((p) => p.status === 'done' && p.loadState === 'load').length;
+  return { failures, loadTime, loadFallback };
 }

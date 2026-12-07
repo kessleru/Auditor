@@ -16,6 +16,10 @@ const NETWORK =
 export function classifyFailure(error: string | null, httpStatus: number | null): PageFailureKind {
   const text = error ?? '';
   if (/fora do domínio da instituição/i.test(text)) return 'off_domain';
+  if (/^Desafio antirrobô/i.test(text)) return 'challenge';
+  if (/^A página exige login/i.test(text)) return 'login';
+  if (/^404 disfarçado/i.test(text)) return 'soft_404';
+  if (/^A página abriu sem conteúdo/i.test(text)) return 'empty';
   if ((httpStatus !== null && httpStatus >= 400) || /respondeu HTTP \d{3}/i.test(text)) {
     return 'http';
   }

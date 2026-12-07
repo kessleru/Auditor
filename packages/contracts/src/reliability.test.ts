@@ -31,6 +31,7 @@ describe('summarizeReliability', () => {
     expect(summarizeReliability([done(3000), done(1000), done(null), failed('timeout')])).toEqual({
       failures: [{ kind: 'timeout', count: 1 }],
       loadTime: { measured: 2, medianMs: 2000, maxMs: 3000 },
+      loadFallback: 0,
     });
     expect(summarizeReliability([done(500), done(4000), done(900)]).loadTime).toEqual({
       measured: 3,
@@ -40,7 +41,21 @@ describe('summarizeReliability', () => {
   });
 
   it('sem medida, sem tempo de carregamento', () => {
-    expect(summarizeReliability([done(null)])).toEqual({ failures: [], loadTime: null });
+    expect(summarizeReliability([done(null)])).toEqual({
+      failures: [],
+      loadTime: null,
+      loadFallback: 0,
+    });
+  });
+
+  it('conta as páginas avaliadas pelo recuo da rede ociosa', () => {
+    expect(
+      summarizeReliability([
+        { ...done(1000), loadState: 'load' },
+        { ...done(1000), loadState: 'networkidle' },
+        { ...failed('timeout'), loadState: 'load' },
+      ]).loadFallback,
+    ).toBe(1);
   });
 });
 
