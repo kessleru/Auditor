@@ -121,6 +121,11 @@ e rode ./auditoria.sh atualizar de novo."
 # repositório (.gitignore), então ficam como estão.
 virar_clone() {
   command -v git >/dev/null 2>&1 || erro "Falta o git. Instale com: sudo apt install git"
+  # Trava: só liga ao repositório a pasta do auditor (nunca a pasta pessoal ou outra qualquer).
+  if [ "$RAIZ" = "$HOME" ] || [ "$RAIZ" = "/" ] || [ ! -f "$RAIZ/docker/docker-compose.yml" ] \
+    || [ ! -d "$RAIZ/apps/api" ] || ! grep -q '"name": "auditoria-rf"' "$RAIZ/package.json" 2>/dev/null; then
+    erro "$RAIZ não parece a pasta do auditor (falta docker/, apps/ ou package.json). Coloque o auditoria.sh dentro da pasta do auditor e rode de lá."
+  fi
   info "Esta pasta veio de um zip. Vou ligá-la ao repositório para as próximas atualizações."
   g init -q
   g remote add origin "$REPO_URL" 2>/dev/null || g remote set-url origin "$REPO_URL"
