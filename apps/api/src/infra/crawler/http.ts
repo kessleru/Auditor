@@ -168,7 +168,7 @@ export function createHttpClient({
       try {
         res = await request(current);
       } catch (err) {
-        throw new FetchFailedError(current, describeNetworkError(err));
+        throw new FetchFailedError(current, describeNetworkError(err, timeoutMs));
       }
 
       const location = res.headers.get('location');
@@ -219,7 +219,7 @@ export function createHttpClient({
       try {
         body = Buffer.from(await res.arrayBuffer());
       } catch (err) {
-        throw new FetchFailedError(current, describeNetworkError(err));
+        throw new FetchFailedError(current, describeNetworkError(err, timeoutMs));
       }
       if (body.length > maxBytes) {
         throw new FetchFailedError(current, 'resposta grande demais', false);
@@ -284,7 +284,10 @@ const NETWORK_REASONS: Record<string, string> = {
 };
 
 /** Motivo da falha de rede, com o código do sistema quando houver (ex.: [ENOTFOUND]). */
-function describeNetworkError(err: unknown): string {
+function describeNetworkError(err: unknown, timeoutMs: number): string {
+  if (err instanceof Error && err.name === 'TimeoutError') {
+    return `o portal não respondeu em ${Math.round(timeoutMs / 1000)} s (está lento, fora do ar ou não responde a esta rede) [timeout]`;
+  }
   const message = err instanceof Error ? err.message : String(err);
   const cause = (err as { cause?: { code?: unknown; message?: unknown } } | null)?.cause;
   if (cause && typeof cause.code === 'string') {
