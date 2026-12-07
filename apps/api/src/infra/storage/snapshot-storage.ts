@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
@@ -18,6 +19,9 @@ export function createSnapshotStorage(baseDir: string) {
   const resultsPathFor = (snapshotPath: string) =>
     snapshotPath.replace(/\.html\.gz$/, '.axe.json.gz');
 
+  const highContrastPathFor = (snapshotPath: string) =>
+    snapshotPath.replace(/\.html\.gz$/, '.alto-contraste.html.gz');
+
   const writeRaw = async (relativePath: string, content: Buffer) => {
     const file = absolute(relativePath);
     await mkdir(dirname(file), { recursive: true });
@@ -37,6 +41,15 @@ export function createSnapshotStorage(baseDir: string) {
       return { snapshotPath };
     },
 
+    /** Versão da página no modo alto contraste do portal (ADR 0022): `<coleta>/<página>.alto-contraste.html.gz`. */
+    async saveHighContrast(collectionId: number, pageId: number, html: string) {
+      const path = highContrastPathFor(`${collectionId}/${pageId}.html.gz`);
+      await write(path, html);
+      return { path };
+    },
+
+    highContrastPathFor,
+
     async read(relativePath: string): Promise<string> {
       return (await gunzipAsync(await readFile(absolute(relativePath)))).toString('utf8');
     },
@@ -46,6 +59,10 @@ export function createSnapshotStorage(baseDir: string) {
       const screenshotPath = `${collectionId}/${pageId}/${findingId}.jpg`;
       await writeRaw(screenshotPath, image);
       return { screenshotPath };
+    },
+
+    exists(relativePath: string): boolean {
+      return existsSync(absolute(relativePath));
     },
 
     readFile(relativePath: string): Promise<Buffer> {

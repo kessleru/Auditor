@@ -66,6 +66,7 @@ async function collected() {
           incomplete: 0,
           failing: [{ selector: 'a.rodape', html: '<a class="rodape">' }],
           error: null,
+          html: '<html><body class="contraste"><a class="rodape">Contato</a></body></html>',
         },
       };
     }),
@@ -192,6 +193,15 @@ describe('alto contraste e o que passou', () => {
         .body,
     );
     expect(own.pages[0]!.highContrast).toMatchObject({ found: true, before: 3, violations: 1 });
+    // A página no modo alto contraste fica salva à parte, só para o auditor.
+    const hcUrl = own.pages[0]!.highContrast!.previewUrl!;
+    expect(hcUrl).toMatch(/modo=alto-contraste$/);
+    const hc = await agent.get(hcUrl);
+    expect(hc.status).toBe(200);
+    expect(hc.text).toContain('<body class="contraste">');
+    expect((await request(app).get(hcUrl)).status).toBe(404);
+    // O HTML não vai para o JSON gravado no banco.
+    expect(JSON.stringify(own.pages[0]!.highContrast)).not.toContain('<body');
     const pub = pageViewerSchema.parse(
       (await request(app).get(`/api/v1/public/institutions/${institution.id}/pages`)).body,
     );

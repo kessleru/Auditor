@@ -36,6 +36,11 @@ export interface HighContrastCheck {
   detection?: 'name' | 'hidden' | 'attribute';
   /** O modo usa filtro CSS (ex.: `invert`): o axe não calcula contraste com filtro. */
   usesFilter?: boolean;
+  /**
+   * HTML da página já no modo alto contraste, para o visualizador mostrar as duas versões. Vai
+   * para um arquivo próprio, nunca para o JSON gravado no banco.
+   */
+  html?: string;
 }
 
 const CONTROL_ATTRIBUTE = 'data-auditoria-rf-alto-contraste';
@@ -44,7 +49,7 @@ const CONTROL_PATTERN =
   'alto[\\s-]*contraste|high[\\s-]*contrast|^(?:modo\\s+|alternar\\s+|ativar\\s+)?contraste(?:\\s+alto)?$|^contrast$';
 const ATTRIBUTE_PATTERN = 'contrast';
 const CHECK_TIMEOUT_MS = 25_000;
-const MAX_FAILING = 20;
+const MAX_FAILING = 50;
 
 function nodeCount(results: AxeResults, kind: 'violations' | 'passes' | 'incomplete'): number {
   return results[kind]
@@ -225,6 +230,7 @@ async function run(page: Page, main: AxeResults): Promise<HighContrastCheck> {
       .flatMap((r) => r.nodes)
       .slice(0, MAX_FAILING)
       .map((n) => ({ selector: selectorOf(n.target), html: n.html.slice(0, 300) }));
+    result.html = await page.content().catch(() => undefined);
   } catch (err) {
     result.error = `Não foi possível testar o alto contraste: ${err instanceof Error ? err.message.split('\n')[0] : String(err)}`;
   }
