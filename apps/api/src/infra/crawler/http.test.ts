@@ -167,8 +167,8 @@ describe('createHttpClient', () => {
     });
     const error = await client.get('https://a.edu.br/lenta').catch((err: unknown) => err);
     expect(error).toBeInstanceOf(FetchFailedError);
-    expect((error as FetchFailedError).message).toMatch(/não respondeu em 20 s.*\[timeout\]/);
-    // É passageira: conta com a nova tentativa, como a falha de conexão.
+    expect((error as FetchFailedError).message).toMatch(/não respondeu em 40 s.*\[timeout\]/);
+    // É passageira: conta com a nova tentativa, que espera o dobro (20 s → 40 s).
     expect(calls).toHaveLength(2);
   });
 
