@@ -106,7 +106,7 @@ subida em uma máquina Linux Mint de verdade (permissões de `data/`, grupo `doc
 - [ ] Fazer uma coleta real de 1 instituição pela interface e conferir o progresso por SSE através
   do nginx (`proxy_buffering off`).
 - [ ] `./auditoria.sh backup` e copiar `data/backups` para fora do computador antes de cada rodada.
-- [ ] Atualizar o `docs/CONTINUAR.md` quando as decisões em aberto forem tomadas (próxima ADR: 0018).
+- [ ] Atualizar o `docs/CONTINUAR.md` quando as decisões em aberto forem tomadas (próxima ADR: 0019).
 
 ## 5. Mudanças desta revisão
 
