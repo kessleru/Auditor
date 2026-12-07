@@ -12,5 +12,6 @@ export function createPageViewerRoutes(
   router.get('/public/institutions/:id/pages', publicRateLimit(SCREENSHOT_LIMIT), c.forPublic);
   router.get('/pages/:id/preview', publicRateLimit(SCREENSHOT_LIMIT), c.preview);
   router.get('/pages/:id/passes', publicRateLimit(SCREENSHOT_LIMIT), c.passes);
+  router.get('/pages/:id/screen-reader', publicRateLimit(SCREENSHOT_LIMIT), c.screenReader);
   return router;
 }

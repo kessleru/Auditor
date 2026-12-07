@@ -8,6 +8,7 @@ import { isWithinDomain } from '../crawler/url.js';
 import { type ElementFacts, FACT_RULES, selectorOf } from './axe-mapping.js';
 import { checkHighContrast, type HighContrastCheck } from './high-contrast.js';
 import { freezeAnimations, settleAndCheck } from './page-checks.js';
+import { readAsScreenReader, type ScreenReaderReading } from './screen-reader.js';
 
 // Auditoria automatizada de uma página (seção 3.2 do plano).
 
@@ -52,6 +53,8 @@ export type AuditOutcome =
       elementFacts: Record<string, ElementFacts>;
       /** Teste do modo de alto contraste do portal (ADR 0022); não entra na métrica principal. */
       highContrast?: HighContrastCheck;
+      /** Leitura simulada de leitor de tela (ADR 0024); `null` se não foi possível. */
+      screenReader?: ScreenReaderReading | null;
     }
   | { ok: false; httpStatus: number | null; error: string };
 
@@ -428,6 +431,10 @@ export function createPlaywrightAuditor({
           const html = await page.content();
           const loadTimeMs = await measureLoadTime(page);
           const elementFacts = await readElementFacts(page, results.violations);
+          const screenReader = await readAsScreenReader(
+            page,
+            results.violations.flatMap((r) => r.nodes.map((n) => selectorOf(n.target))),
+          );
           const screenshots = await captureElements(page, results.violations);
           // Por último: o clique muda a página, e tudo acima já foi lido como ela abriu.
           const highContrast = await checkHighContrast(page, results);
@@ -441,6 +448,7 @@ export function createPlaywrightAuditor({
             loadTimeMs,
             elementFacts,
             highContrast,
+            screenReader,
             loadState,
           };
         } catch (err) {

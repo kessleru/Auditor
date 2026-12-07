@@ -1,4 +1,8 @@
-import { pagePassesSchema, pageViewerSchema } from '@auditoria-rf/contracts';
+import {
+  pagePassesSchema,
+  pageViewerSchema,
+  screenReaderReadingSchema,
+} from '@auditoria-rf/contracts';
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -67,6 +71,16 @@ async function collected() {
           failing: [{ selector: 'a.rodape', html: '<a class="rodape">' }],
           error: null,
           html: '<html><body class="contraste"><a class="rodape">Contato</a></body></html>',
+        },
+        screenReader: {
+          items: [
+            { kind: 'heading', role: 'heading', name: 'Portal', level: 1, selector: 'h1' },
+            { kind: 'image', role: 'img', name: '', selector: 'img.logo' },
+          ],
+          bySelector: {
+            'img.logo': { kind: 'image', role: 'img', name: '', selector: 'img.logo' },
+          },
+          truncated: false,
         },
       };
     }),
@@ -220,5 +234,19 @@ describe('alto contraste e o que passou', () => {
     expect(passes.rules.map((r) => r.ruleId).sort()).toEqual(['document-title', 'html-has-lang']);
     expect(passes.rules.find((r) => r.ruleId === 'html-has-lang')?.wcagCriteria).toBe('3.1.1');
     expect((await request(app).get('/api/v1/pages/9999/passes')).status).toBe(404);
+  });
+
+  it('serve a leitura simulada de leitor de tela da página', async () => {
+    const { app, agent, institution, collectionId } = await collected();
+    const home = pageViewerSchema.parse(
+      (await agent.get(`/api/v1/collections/${collectionId}/institutions/${institution.id}/pages`))
+        .body,
+    ).pages[0]!;
+    const res = await request(app).get(home.screenReaderUrl!);
+    expect(res.status).toBe(200);
+    const reading = screenReaderReadingSchema.parse(res.body);
+    expect(reading.items[0]).toMatchObject({ kind: 'heading', name: 'Portal', level: 1 });
+    expect(reading.bySelector['img.logo']).toMatchObject({ role: 'img', name: '' });
+    expect((await request(app).get('/api/v1/pages/9999/screen-reader')).status).toBe(404);
   });
 });

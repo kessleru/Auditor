@@ -73,6 +73,27 @@ export const pagePassesSchema = z.object({
 });
 export type PagePasses = z.infer<typeof pagePassesSchema>;
 
+/** Uma parte da página como um leitor de tela a recebe (simulação; ADR 0024). */
+export const screenReaderItemSchema = z.object({
+  kind: z.enum(['landmark', 'heading', 'control', 'image', 'list', 'table', 'frame', 'text']),
+  role: z.string(),
+  name: z.string(),
+  level: z.number().int().optional(),
+  states: z.array(z.string()).optional(),
+  count: z.number().int().optional(),
+  selector: z.string(),
+  hidden: z.boolean().optional(),
+});
+export type ScreenReaderItem = z.infer<typeof screenReaderItemSchema>;
+
+export const screenReaderReadingSchema = z.object({
+  items: z.array(screenReaderItemSchema),
+  /** O que o leitor diz de cada elemento com achado, pelo seletor do axe. */
+  bySelector: z.record(z.string(), screenReaderItemSchema),
+  truncated: z.boolean(),
+});
+export type ScreenReaderReading = z.infer<typeof screenReaderReadingSchema>;
+
 export const pageViewerPageSchema = z.object({
   pageId: z.number().int(),
   functionKey: z.enum(pageFunctionKeys).nullable(),
@@ -87,6 +108,8 @@ export const pageViewerPageSchema = z.object({
   highContrast: highContrastSchema.nullable(),
   /** Endereço da lista do que passou (`GET /pages/:id/passes`); `null` sem página avaliada. */
   passesUrl: z.string().nullable(),
+  /** Leitura simulada de leitor de tela (`GET /pages/:id/screen-reader`); `null` sem ela. */
+  screenReaderUrl: z.string().nullable(),
 });
 export type PageViewerPage = z.infer<typeof pageViewerPageSchema>;
 

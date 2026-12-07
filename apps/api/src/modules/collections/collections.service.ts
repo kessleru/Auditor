@@ -314,6 +314,14 @@ export function createCollectionsService({
           });
           return repo.insertFindings(page.id, drafts);
         });
+        // A leitura simulada também é complemento (ADR 0024).
+        if (outcome.screenReader) {
+          try {
+            await storage.saveScreenReader(page.collectionId, page.id, outcome.screenReader);
+          } catch (err) {
+            logger.warn({ err, pageId: page.id }, 'falha ao gravar a leitura do leitor de tela');
+          }
+        }
         // A página no modo alto contraste é complemento: se o disco falhar, fica só o resumo.
         if (outcome.highContrast?.html) {
           try {

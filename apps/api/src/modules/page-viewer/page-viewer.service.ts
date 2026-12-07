@@ -1,5 +1,6 @@
 import {
   highContrastSchema,
+  screenReaderReadingSchema,
   isTemplateProblem,
   type HighContrast,
   type PagePasses,
@@ -25,6 +26,8 @@ export const previewUrlOf = (pageId: number) => `/api/v1/pages/${pageId}/preview
 
 export const highContrastPreviewUrlOf = (pageId: number) =>
   `/api/v1/pages/${pageId}/preview?modo=alto-contraste`;
+
+export const screenReaderUrlOf = (pageId: number) => `/api/v1/pages/${pageId}/screen-reader`;
 
 export const passesUrlOf = (pageId: number) => `/api/v1/pages/${pageId}/passes`;
 
@@ -139,6 +142,10 @@ export function createPageViewerService(
             highContrast:
               scope === 'all' ? withPreview(page, parseHighContrast(page.highContrastJson)) : null,
             passesUrl: evaluatedPage ? passesUrlOf(page.id) : null,
+            screenReaderUrl:
+              evaluatedPage && storage.exists(storage.screenReaderPathFor(page.snapshotPath!))
+                ? screenReaderUrlOf(page.id)
+                : null,
           };
         }),
     };
@@ -173,6 +180,24 @@ export function createPageViewerService(
       const collection = publicCollectionOf(institutionId);
       if (!collection) throw new NotFoundError('Esta instituição ainda não tem coleta publicada.');
       return build(collection, institutionId, 'confirmed');
+    },
+
+    /** Leitura simulada de leitor de tela; mesmo acesso da página salva (ADR 0024). */
+    async screenReader(pageId: number, { auditor }: { auditor: boolean }) {
+      const page = repo.findPage(pageId);
+      if (!page || page.status !== 'done' || !page.snapshotPath) {
+        throw new NotFoundError('Página não encontrada.');
+      }
+      if (!auditor && publicCollectionOf(page.institutionId)?.id !== page.collectionId) {
+        throw new NotFoundError('Página não encontrada.');
+      }
+      try {
+        return screenReaderReadingSchema.parse(
+          JSON.parse(await storage.read(storage.screenReaderPathFor(page.snapshotPath))),
+        );
+      } catch {
+        throw new NotFoundError('A leitura desta página não está disponível.');
+      }
     },
 
     /**
