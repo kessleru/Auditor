@@ -54,6 +54,7 @@ export function CollectionPagesPage() {
                 collectionId={collectionId}
                 institutionId={institutionId}
                 findingId={marker.findingId}
+                ruleId={marker.ruleId}
                 validation={marker.validation}
                 validationNote={marker.validationNote}
                 label={`${marker.title} (${marker.selector})`}

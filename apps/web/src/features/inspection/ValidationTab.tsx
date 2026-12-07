@@ -60,6 +60,7 @@ function ProblemCard({
           collectionId={collectionId}
           institutionId={institutionId}
           findingId={problem.findingId}
+          ruleId={problem.ruleId}
           validation={problem.validation}
           validationNote={problem.validationNote}
           validatedInBatch={problem.validatedInBatch}

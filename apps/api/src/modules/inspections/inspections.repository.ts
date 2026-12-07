@@ -252,6 +252,7 @@ export function createInspectionsRepository(db: DB) {
         .select({
           id: findings.id,
           fingerprint: findings.fingerprint,
+          ruleId: findings.ruleId,
           validation: findings.validation,
           collectionId: collectionPages.collectionId,
           institutionId: routes.institutionId,

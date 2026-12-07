@@ -1,4 +1,4 @@
-import type { FindingValidation } from '@auditoria-rf/contracts';
+import { canBeFalsePositive, type FindingValidation } from '@auditoria-rf/contracts';
 import { Check } from 'lucide-react';
 import { useId, useState } from 'react';
 import { Badge, Button } from '../../components/ui';
@@ -23,6 +23,7 @@ export function ValidationActions({
   validationNote,
   validatedInBatch = false,
   label,
+  ruleId,
   onValidated,
 }: {
   collectionId: number;
@@ -33,6 +34,8 @@ export function ValidationActions({
   validatedInBatch?: boolean;
   /** Complemento do nome acessível dos botões (ex.: título e seletor do problema). */
   label: string;
+  /** Regra do axe: nas objetivas não há botão de falso positivo (ADR 0025). */
+  ruleId: string;
   onValidated?: () => void;
 }) {
   const validate = useValidateFinding(collectionId, institutionId);
@@ -40,6 +43,7 @@ export function ValidationActions({
   const [note, setNote] = useState('');
   const noteId = useId();
   const status = validationBadge[validation];
+  const disputable = canBeFalsePositive(ruleId);
 
   return (
     <div className="flex w-full flex-col gap-2 border-t border-border pt-3">
@@ -64,25 +68,33 @@ export function ValidationActions({
                 <Check aria-hidden="true" size={16} strokeWidth={1.75} /> Confirmar
               </Button>
             ) : null}
-            <Button
-              variant="secondary"
-              className="min-h-9"
-              aria-expanded={justifying}
-              aria-controls={noteId}
-              aria-label={`Marcar como falso positivo: ${label}`}
-              onClick={() => setJustifying((j) => !j)}
-            >
-              Falso positivo
-            </Button>
+            {disputable ? (
+              <Button
+                variant="secondary"
+                className="min-h-9"
+                aria-expanded={justifying}
+                aria-controls={noteId}
+                aria-label={`Marcar como falso positivo: ${label}`}
+                onClick={() => setJustifying((j) => !j)}
+              >
+                Falso positivo
+              </Button>
+            ) : null}
           </>
         ) : null}
       </div>
+      {!disputable && validation !== 'false_positive' ? (
+        <p className="text-label text-text-muted">
+          Verificação objetiva do código (atributo ausente ou inválido, nome vazio): o resultado não
+          depende de interpretação, por isso não há opção de falso positivo.
+        </p>
+      ) : null}
       {validationNote ? (
         <p className="text-label text-text-muted">Justificativa: {validationNote}</p>
       ) : null}
       <form
         id={noteId}
-        hidden={!justifying || validation === 'false_positive'}
+        hidden={!justifying || !disputable || validation === 'false_positive'}
         className="motion-safe:animate-enter flex flex-col gap-2"
         onSubmit={(e) => {
           e.preventDefault();

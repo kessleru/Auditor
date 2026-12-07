@@ -508,11 +508,20 @@ describe('visualizador de páginas', () => {
         },
       },
     );
-    renderRoute('/coletas/7/instituicoes/1/paginas?achado=10');
+    renderRoute('/coletas/7/instituicoes/1/paginas?achado=11');
     expect(
       await screen.findByRole('button', {
-        name: 'Marcar como falso positivo: As imagens devem ter texto alternativo (img.logo)',
+        name: 'Marcar como falso positivo: Os elementos devem ter contraste de cor suficiente (p.rodape)',
       }),
     ).toBeTruthy();
+    // Regra objetiva (imagem sem texto alternativo): só confirmar, com o motivo (ADR 0025).
+    await userEvent.click(screen.getByRole('button', { name: 'Problema anterior' }));
+    expect(
+      await screen.findByRole('button', {
+        name: 'Confirmar: As imagens devem ter texto alternativo (img.logo)',
+      }),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Marcar como falso positivo/ })).toBeNull();
+    expect(screen.getByText(/Verificação objetiva do código/)).toBeTruthy();
   });
 });

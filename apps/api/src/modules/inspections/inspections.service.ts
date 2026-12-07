@@ -2,6 +2,7 @@ import {
   type AssistiveCheck,
   type assistiveCheckInputSchema,
   assistiveCheckKinds,
+  canBeFalsePositive,
   type AssistiveCheckKind,
   type CollectionScope,
   type createTargetTaskSchema,
@@ -348,6 +349,15 @@ export function createInspectionsService(
           409,
           'FALSE_POSITIVE_FINAL',
           'Falso positivo já registrado não pode ser alterado.',
+        );
+      }
+      // Regra objetiva: o axe só reprova o que falta no código; não cabe falso positivo (ADR 0025).
+      if (input.validation === 'false_positive' && !canBeFalsePositive(finding.ruleId)) {
+        throw new AppError(
+          422,
+          'OBJECTIVE_RULE',
+          'Esta regra confere só o código da página (atributo ausente ou inválido, nome vazio): o resultado não depende de interpretação, por isso não pode ser marcado como falso positivo.',
+          { ruleId: finding.ruleId },
         );
       }
       repo.validateProblem(finding.collectionId, finding.fingerprint, {
