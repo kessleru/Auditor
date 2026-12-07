@@ -268,6 +268,7 @@ describe('confirmação em lote por regra (ADR 0019)', () => {
 
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Regra' }), 'image-alt');
     await userEvent.click(screen.getByRole('button', { name: 'Confirmar o pendente desta regra' }));
+    await waitFor(() => expect(document.activeElement?.tagName).toBe('P'));
     expect(document.activeElement?.textContent).toContain(
       'Fica registrado como confirmação em lote',
     );

@@ -1,5 +1,5 @@
 import { pageFunctionLabels, type InspectionProblem, type Severity } from '@auditoria-rf/contracts';
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useOutletContext } from 'react-router';
 import { Badge, Button, Choice, FindingCard, FindingPreview, Note } from '../../components/ui';
 import { ApiError } from '../../lib/api';
@@ -93,6 +93,10 @@ function RuleBatch({
   const validateRule = useValidateRule(collectionId, institutionId);
   const [asking, setAsking] = useState(false);
   const askRef = useRef<HTMLParagraphElement>(null);
+  // A pergunta substitui o botão: o foco vai para ela assim que aparece.
+  useEffect(() => {
+    if (asking) askRef.current?.focus();
+  }, [asking]);
   if (pending === 0) return null;
   const many = pending === 1 ? 'o problema pendente' : `os ${pending} problemas pendentes`;
   return (
@@ -125,14 +129,7 @@ function RuleBatch({
         </>
       ) : (
         <div className="flex flex-wrap items-center gap-3">
-          <Button
-            className="min-h-9"
-            variant="secondary"
-            onClick={() => {
-              setAsking(true);
-              requestAnimationFrame(() => askRef.current?.focus());
-            }}
-          >
+          <Button className="min-h-9" variant="secondary" onClick={() => setAsking(true)}>
             {pending === 1
               ? 'Confirmar o pendente desta regra'
               : `Confirmar os ${pending} pendentes desta regra`}
