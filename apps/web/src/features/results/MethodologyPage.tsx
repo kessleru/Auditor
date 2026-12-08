@@ -10,6 +10,7 @@ const sections = [
   { id: 'paginas', title: 'Quais páginas são avaliadas' },
   { id: 'comparacao', title: 'Como a comparação é feita' },
   { id: 'problemas', title: 'Problemas distintos, ocorrências e template' },
+  { id: 'alto-contraste', title: 'Modo alto contraste do portal' },
   { id: 'evidencias', title: 'Como cada problema é mostrado' },
   { id: 'manual', title: 'Camada manual' },
   { id: 'falhas', title: 'Portais que falharam' },
@@ -156,6 +157,24 @@ export function MethodologyPage() {
         </p>
       </Section>
 
+      <Section id="alto-contraste" title="Modo alto contraste do portal">
+        <p>
+          A nota e a contagem de problemas consideram a página na{' '}
+          <strong className="font-medium">apresentação padrão</strong>, a que qualquer pessoa recebe
+          ao abrir o portal. Quando o portal tem um botão de alto contraste, a ferramenta o aciona,
+          avalia o contraste de novo e mostra o resultado à parte, como informação complementar: ele
+          não altera a nota nem a contagem, haja mais ou menos problemas nesse modo.
+        </p>
+        <p>
+          A WCAG aceita uma versão alternativa (técnica G174 do W3C) só se ela passar inteira no
+          critério de contraste e se o botão que a liga for visível e tiver, ele mesmo, contraste
+          suficiente; e ela vale só para os critérios de contraste (1.4.3 e 1.4.6). Mesmo quando
+          essas condições são atendidas, a pesquisa mantém a apresentação padrão: assim todas as
+          instituições são medidas do mesmo jeito, e quem precisa de contraste nem sempre sabe que o
+          botão existe.
+        </p>
+      </Section>
+
       <Section id="evidencias" title="Como cada problema é mostrado">
         <p>
           Na coleta, depois da verificação, a ferramenta fotografa cada elemento reprovado, com uma
@@ -182,6 +201,12 @@ export function MethodologyPage() {
           com justificativa), as tarefas-alvo são executadas com o mesmo enunciado em todos os
           portais e cada página passa por verificação com teclado, leitor de tela, ampliação a 200%,
           legendas e contraste.
+        </p>
+        <p>
+          Nas regras que só conferem o código da página (título e idioma do documento, texto
+          alternativo ausente, nome de links, botões e campos, atributos ARIA, estrutura de listas),
+          o resultado não depende de interpretação e não pode ser registrado como falso positivo. A
+          taxa de falso positivo relatada vale só para as demais regras.
         </p>
         <p>
           Uma tarefa-alvo é interrompida ao atingir {TASK_LIMITS.maxSeconds / 60} minutos ou{' '}
