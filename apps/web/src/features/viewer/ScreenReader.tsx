@@ -1,7 +1,8 @@
 import type { ScreenReaderItem } from '@auditoria-rf/contracts';
-import { ArrowDown, ArrowUp, ChevronRight } from 'lucide-react';
-import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowDown, ArrowUp, ChevronRight, Play, Square } from 'lucide-react';
+import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Button, cn } from '../../components/ui';
+import { useVoice } from './voice';
 
 // Leitor de tela simulado (ADR 0024): o que um leitor recebe de cada parte da página (papel,
 // nome, estado), na ordem do documento. É aproximação: cada leitor (NVDA, JAWS, VoiceOver) fala
@@ -116,8 +117,12 @@ export function ScreenReaderPanel({
 }) {
   const [filter, setFilter] = useState<FilterKey>('all');
   const [current, setCurrent] = useState<number | null>(null);
-  const canSpeak = typeof window !== 'undefined' && 'speechSynthesis' in window;
+  const voice = useVoice();
+  const canSpeak = voice.available && voice.voices.length > 0;
   const [speak, setSpeak] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const voiceId = useId();
+  const rateId = useId();
   const listRef = useRef<HTMLOListElement>(null);
   const shown = useMemo(() => {
     const match = FILTERS.find((f) => f.key === filter)!.match;
@@ -125,19 +130,25 @@ export function ScreenReaderPanel({
   }, [items, filter]);
 
   useEffect(() => () => onFocus(null), [onFocus]);
-  useEffect(() => () => window.speechSynthesis?.cancel(), []);
-
-  const go = (position: number, { focusButton = false } = {}) => {
+  const go = (
+    position: number,
+    {
+      focusButton = false,
+      continuous = false,
+    }: { focusButton?: boolean; continuous?: boolean } = {},
+  ) => {
     const entry = shown[position];
-    if (!entry) return;
+    if (!entry) {
+      setPlaying(false);
+      return;
+    }
     setCurrent(entry.index);
     onFocus(entry.item.selector);
     const text = spoken(entry.item) || '(sem texto)';
-    if (speak && canSpeak) {
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = 'pt-BR';
-      window.speechSynthesis.speak(utterance);
+    if ((speak || continuous) && canSpeak) {
+      // Lendo em sequência: ao terminar a frase, passa para o próximo item, como o "ler tudo"
+      // de um leitor de tela.
+      voice.say(text, continuous ? () => go(position + 1, { continuous: true }) : undefined);
     } else {
       onAnnounce(`${position + 1} de ${shown.length}: ${text}`);
     }
@@ -146,10 +157,15 @@ export function ScreenReaderPanel({
     }
   };
   const position = shown.findIndex((e) => e.index === current);
+  const stopReading = () => {
+    setPlaying(false);
+    voice.stop();
+  };
 
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
     event.preventDefault();
+    if (playing) stopReading();
     const from = position < 0 ? -1 : position;
     go(Math.max(0, Math.min(shown.length - 1, from + (event.key === 'ArrowDown' ? 1 : -1))), {
       focusButton: true,
@@ -206,20 +222,85 @@ export function ScreenReaderPanel({
           <ArrowDown aria-hidden="true" size={16} strokeWidth={1.75} /> Próximo
         </Button>
         {canSpeak ? (
+          <Button
+            variant="secondary"
+            className="min-h-9 px-3"
+            disabled={shown.length === 0}
+            onClick={() => {
+              if (playing) return stopReading();
+              setPlaying(true);
+              go(position < 0 || position >= shown.length - 1 ? 0 : position + 1, {
+                continuous: true,
+              });
+            }}
+          >
+            {playing ? (
+              <>
+                <Square aria-hidden="true" size={16} strokeWidth={1.75} /> Parar leitura
+              </>
+            ) : (
+              <>
+                <Play aria-hidden="true" size={16} strokeWidth={1.75} /> Ler em sequência
+              </>
+            )}
+          </Button>
+        ) : null}
+      </div>
+      {canSpeak ? (
+        <div className="flex flex-wrap items-end gap-3">
           <label className="inline-flex min-h-6 items-center gap-1.5 text-label text-text">
             <input
               type="checkbox"
               checked={speak}
               onChange={(e) => {
                 setSpeak(e.target.checked);
-                if (!e.target.checked) window.speechSynthesis.cancel();
+                if (!e.target.checked) stopReading();
               }}
               className="size-4 accent-accent"
             />
-            Ler em voz alta
+            Falar ao escolher um item
           </label>
-        ) : null}
-      </div>
+          <div className="flex min-w-0 flex-1 basis-48 flex-col gap-1">
+            <label htmlFor={voiceId} className="text-label font-medium text-text">
+              Voz
+            </label>
+            <select
+              id={voiceId}
+              value={voice.voice?.name ?? ''}
+              onChange={(e) => voice.chooseVoice(e.target.value)}
+              className="min-h-9 rounded-md border border-border-strong bg-surface px-2 text-label text-text"
+            >
+              {voice.voices.map((v) => (
+                <option key={v.name} value={v.name}>
+                  {v.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex flex-col gap-1">
+            <label htmlFor={rateId} className="text-label font-medium text-text">
+              Velocidade
+            </label>
+            <select
+              id={rateId}
+              value={String(voice.rate)}
+              onChange={(e) => voice.chooseRate(Number(e.target.value))}
+              className="min-h-9 rounded-md border border-border-strong bg-surface px-2 text-label text-text"
+            >
+              {[0.8, 1, 1.1, 1.3, 1.6, 2].map((r) => (
+                <option key={r} value={String(r)}>
+                  {r.toLocaleString('pt-BR')}×
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      ) : voice.available ? (
+        <p className="text-label text-text-muted">
+          Este navegador não tem voz em português. No Chrome, a voz &ldquo;Google português do
+          Brasil&rdquo; já vem instalada; no Edge, as vozes &ldquo;Natural&rdquo; da Microsoft.
+        </p>
+      ) : null}
       {shown.length === 0 ? (
         <p className="text-body text-text-muted">Nada deste tipo na página.</p>
       ) : (

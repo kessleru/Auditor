@@ -7,9 +7,9 @@ import {
   type TaskResult,
 } from '@auditoria-rf/contracts';
 import { Pause, Play, Plus, RotateCcw } from 'lucide-react';
-import { type FormEvent, useId, useState } from 'react';
+import { type FormEvent, useId, useRef, useState } from 'react';
 import { useOutletContext, useSearchParams } from 'react-router';
-import { Badge, Button, Choice, cn, EmptyState, Note, TextField } from '../../components/ui';
+import { Badge, Button, Choice, cn, EmptyState, TextField } from '../../components/ui';
 import { ApiError } from '../../lib/api';
 import { QueryState } from '../results/QueryState';
 import { usePortalTasks, useSaveTaskInspection } from './api';
@@ -39,8 +39,11 @@ function TaskForm({
   /** "Tarefa 2 de 5": diz onde o auditor está sem depender só da lista acima. */
   position: string;
 }) {
-  const { collectionId, institutionId } = useOutletContext<PortalContext>();
+  const { collectionId, institutionId, portal } = useOutletContext<PortalContext>();
   const save = useSaveTaskInspection(collectionId, institutionId);
+  const [briefing, setBriefing] = useState(false);
+  const briefingRef = useRef<HTMLDivElement>(null);
+  const home = `https://${portal.domain}`;
   const previous = item.inspection;
   const stopwatch = useStopwatch(previous?.durationSeconds ?? 0, TASK_LIMITS.maxSeconds);
   const { seconds, running } = stopwatch;
@@ -96,6 +99,53 @@ function TaskForm({
             {item.task.description}
           </h2>
         </div>
+        <div
+          ref={briefingRef}
+          tabIndex={-1}
+          hidden={!briefing}
+          aria-labelledby={`resumo-${item.task.id}`}
+          role="group"
+          className="motion-safe:animate-enter flex flex-col gap-3 rounded-lg border border-accent bg-accent-soft p-4 outline-none"
+        >
+          <p id={`resumo-${item.task.id}`} className="text-card text-text">
+            Como fazer
+          </p>
+          <ol className="list-decimal space-y-1 pl-5 text-body text-text">
+            <li>O portal abre na página inicial, numa janela ao lado, e o tempo começa.</li>
+            <li>
+              Aperte <strong className="font-medium">+1 clique</strong> a cada link ou menu
+              escolhido.
+            </li>
+            <li>
+              Pare ao chegar
+              {item.targetUrl && item.targetUrl.replace(/\/$/, '') !== home ? (
+                <>
+                  {' '}
+                  a <code className="font-mono text-code break-all">{item.targetUrl}</code> (ou
+                  equivalente)
+                </>
+              ) : (
+                ' ao objetivo'
+              )}{' '}
+              ou no limite; marque o resultado e salve.
+            </li>
+          </ol>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              className="min-h-9 px-3"
+              onClick={() => {
+                window.open(home, 'auditoria-rf-portal');
+                setBriefing(false);
+                stopwatch.start();
+              }}
+            >
+              <Play aria-hidden="true" size={16} strokeWidth={1.75} /> Abrir o portal e começar
+            </Button>
+            <Button variant="secondary" className="min-h-9 px-3" onClick={() => setBriefing(false)}>
+              Agora não
+            </Button>
+          </div>
+        </div>
         <div className="grid gap-4 sm:grid-cols-3">
           <div className="flex flex-col gap-2 rounded-lg bg-muted p-4">
             <p className="text-label text-text-muted">Tempo decorrido</p>
@@ -108,7 +158,16 @@ function TaskForm({
                 variant="secondary"
                 className="min-h-9 px-3"
                 disabled={!running && limitReached}
-                onClick={() => (running ? stopwatch.pause() : stopwatch.start())}
+                onClick={() => {
+                  if (running) return stopwatch.pause();
+                  // Primeira vez: antes do cronômetro, o resumo do que fazer.
+                  if (seconds === 0) {
+                    setBriefing(true);
+                    requestAnimationFrame(() => briefingRef.current?.focus());
+                    return;
+                  }
+                  stopwatch.start();
+                }}
               >
                 {running ? (
                   <Pause aria-hidden="true" size={16} strokeWidth={1.75} />
@@ -181,7 +240,7 @@ function TaskForm({
         >
           {limitReached
             ? `Limite atingido (${TASK_LIMITS.maxSeconds / 60} min ou ${TASK_LIMITS.maxInteractions} interações): registre a tarefa como interrompida.`
-            : `Interromper ao chegar a ${TASK_LIMITS.maxSeconds / 60} minutos ou ${TASK_LIMITS.maxInteractions} interações, o que vier primeiro.`}
+            : ''}
         </p>
       </section>
 
@@ -323,7 +382,7 @@ function TaskForm({
 
 /** Tela 3.1: tarefas-alvo do portal, uma por vez. */
 export function TasksTab() {
-  const { collectionId, institutionId, portal } = useOutletContext<PortalContext>();
+  const { collectionId, institutionId } = useOutletContext<PortalContext>();
   const tasks = usePortalTasks(collectionId, institutionId);
   const [params, setParams] = useSearchParams();
 
@@ -369,19 +428,6 @@ export function TasksTab() {
                 ))}
               </ol>
             </nav>
-            <p className="text-body">
-              <a
-                href={`https://${portal.domain}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-accent-text underline underline-offset-2 hover:decoration-2"
-              >
-                Abrir a página inicial de {portal.acronym} (nova janela)
-              </a>{' '}
-              <span className="text-text-muted">
-                — toda tarefa começa na página inicial do portal.
-              </span>
-            </p>
             <TaskForm
               key={current.task.id}
               item={current}
@@ -389,11 +435,6 @@ export function TasksTab() {
               nextLabel={next ? next.task.title : null}
               onSaved={() => next && setParams({ tarefa: String(next.task.id) })}
             />
-            <Note>
-              Mesmo enunciado em todas as instituições, para que os resultados sejam comparáveis.
-              Interações e profundidade são contadas pelo auditor enquanto executa a tarefa no
-              portal, em outra janela.
-            </Note>
           </div>
         );
       }}

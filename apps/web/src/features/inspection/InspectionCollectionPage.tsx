@@ -8,8 +8,6 @@ import {
   ButtonLink,
   Choice,
   DataTable,
-  EmptyState,
-  Note,
   Page,
   PageHeader,
 } from '../../components/ui';
@@ -54,9 +52,6 @@ function SampleForm({
       <h2 id={headingId} className="text-card text-text">
         Incluir portais na subamostra
       </h2>
-      <p className="text-body text-text-muted">
-        Só portais avaliados nesta coleta. A escolha fica registrada com data e auditor.
-      </p>
       <form onSubmit={submit} className="flex flex-col gap-2">
         {candidates.map((c) => (
           <Choice
@@ -124,18 +119,7 @@ export function InspectionCollectionPage() {
                 },
               ]}
             />
-            <Note>
-              A inspeção é feita um portal por vez. Escolha o portal para validar os achados,
-              executar as tarefas-alvo e a verificação assistiva — as três atividades ficam reunidas
-              na página do portal.
-            </Note>
-
-            {sample.length === 0 ? (
-              <EmptyState
-                title="Subamostra vazia"
-                description="Escolha abaixo os portais que passam pela inspeção manual."
-              />
-            ) : (
+            {sample.length === 0 ? null : (
               <DataTable
                 caption="Portais da subamostra"
                 captionHidden

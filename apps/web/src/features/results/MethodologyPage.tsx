@@ -205,8 +205,9 @@ export function MethodologyPage() {
         <p>
           Nas regras que só conferem o código da página (título e idioma do documento, texto
           alternativo ausente, nome de links, botões e campos, atributos ARIA, estrutura de listas),
-          o resultado não depende de interpretação e não pode ser registrado como falso positivo. A
-          taxa de falso positivo relatada vale só para as demais regras.
+          o resultado não depende de interpretação: o sistema confirma o achado na própria coleta,
+          sem validação manual, e ele fica registrado como confirmado automaticamente. A validação
+          manual e a taxa de falso positivo relatada valem só para as demais regras.
         </p>
         <p>
           Uma tarefa-alvo é interrompida ao atingir {TASK_LIMITS.maxSeconds / 60} minutos ou{' '}

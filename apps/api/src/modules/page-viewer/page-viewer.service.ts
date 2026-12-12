@@ -122,6 +122,7 @@ export function createPageViewerService(
                 severity: f.severity,
                 validation: f.validation,
                 validationNote: scope === 'all' ? f.validationNote : null,
+                validatedAutomatically: f.validatedAutomatically,
                 selector: f.selector,
                 htmlSnippet: f.htmlSnippet,
                 screenshotUrl: f.screenshotPath ? screenshotUrlOf(f.id) : null,

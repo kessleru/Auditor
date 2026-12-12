@@ -213,7 +213,8 @@ describe('execução da coleta', () => {
       ruleId: 'image-alt',
       wcagCriteria: '1.1.1',
       severity: 'critical',
-      validation: 'pending',
+      // Regra objetiva: confirmada pelo sistema na coleta (ADR 0026).
+      validation: 'confirmed',
     });
     // A foto do elemento fica ao lado do snapshot; sem foto, o achado fica sem caminho.
     const logo = rows.find((f) => f.selector === 'img.logo');
@@ -557,6 +558,27 @@ describe('cancelamento, nova tentativa e retomada', () => {
     for (const row of rows) {
       expect(row).toMatchObject({ validation: 'false_positive', validationNote: note });
       expect(row.validatedAt).toEqual(validatedAt);
+    }
+  });
+
+  it('regra objetiva sai confirmada automaticamente; as demais ficam pendentes (ADR 0026)', async () => {
+    const auditor = fakeAuditor(async () =>
+      okOutcome([
+        { rule: 'image-alt', targets: ['header img'] },
+        { rule: 'color-contrast', targets: ['p.rodape'] },
+      ]),
+    );
+    const { agent, service } = await setup(auditor);
+    const { body } = await create(agent, { institutionIds: [institutionA().institution.id] });
+    await service.waitForFinish(body.collection.id);
+    const rows = db.select().from(findings).all();
+    for (const row of rows.filter((r) => r.ruleId === 'image-alt')) {
+      expect(row).toMatchObject({ validation: 'confirmed', validatedAutomatically: true });
+      expect(row.validatedBy).toBeNull();
+      expect(row.validatedAt).toBeInstanceOf(Date);
+    }
+    for (const row of rows.filter((r) => r.ruleId === 'color-contrast')) {
+      expect(row).toMatchObject({ validation: 'pending', validatedAutomatically: false });
     }
   });
 

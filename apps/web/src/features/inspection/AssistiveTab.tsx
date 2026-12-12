@@ -7,7 +7,7 @@ import {
 } from '@auditoria-rf/contracts';
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { useOutletContext, useSearchParams } from 'react-router';
-import { Badge, type BadgeVariant, Button, Choice, EmptyState, Note } from '../../components/ui';
+import { Badge, type BadgeVariant, Button, Choice, EmptyState } from '../../components/ui';
 import { ApiError } from '../../lib/api';
 import { QueryState } from '../results/QueryState';
 import { usePortalAssistive, useSaveAssistiveCheck } from './api';
@@ -71,7 +71,9 @@ function CheckItem({ pageId, check }: { pageId: number; check: AssistiveCheck })
             {text.description} {text.nature}.
           </p>
         </div>
-        <Badge variant={stateLabels[check.state].variant}>{stateLabels[check.state].label}</Badge>
+        {check.state === 'pending' ? null : (
+          <Badge variant={stateLabels[check.state].variant}>{stateLabels[check.state].label}</Badge>
+        )}
       </div>
 
       <fieldset className="flex flex-wrap items-center gap-x-5">
@@ -203,6 +205,7 @@ export function AssistiveTab() {
           <div className="flex flex-col gap-5">
             <div className="flex flex-col gap-2">
               <form
+                hidden={list.length < 2}
                 className="flex flex-wrap items-end gap-2"
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -235,7 +238,10 @@ export function AssistiveTab() {
                 </Button>
               </form>
               <p className="text-label text-text-muted">
-                Página {index + 1} de {list.length} · {done} de {total} verificações registradas ·{' '}
+                {list.length > 1
+                  ? `Página ${index + 1} de ${list.length} · `
+                  : `${current.functionKey ? pageFunctionLabels[current.functionKey] : 'Página'} · `}
+                {done} de {total} verificações registradas ·{' '}
                 <a
                   href={current.url}
                   target="_blank"
@@ -254,11 +260,6 @@ export function AssistiveTab() {
                 <CheckItem key={check.kind} pageId={current.id} check={check} />
               ))}
             </ul>
-            <Note title="Simulação não substitui avaliação com usuários">
-              Estas verificações são conduzidas pelo pesquisador e identificam barreiras
-              estruturais. Não equivalem ao uso cotidiano por pessoas com deficiência, registrado no
-              projeto como trabalho futuro.
-            </Note>
           </div>
         );
       }}

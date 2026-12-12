@@ -22,6 +22,7 @@ export function ValidationActions({
   validation,
   validationNote,
   validatedInBatch = false,
+  validatedAutomatically = false,
   label,
   ruleId,
   onValidated,
@@ -32,6 +33,8 @@ export function ValidationActions({
   validation: FindingValidation;
   validationNote: string | null;
   validatedInBatch?: boolean;
+  /** Regra objetiva confirmada pelo sistema na coleta: sem ações (ADR 0026). */
+  validatedAutomatically?: boolean;
   /** Complemento do nome acessível dos botões (ex.: título e seletor do problema). */
   label: string;
   /** Regra do axe: nas objetivas não há botão de falso positivo (ADR 0025). */
@@ -45,6 +48,19 @@ export function ValidationActions({
   const status = validationBadge[validation];
   const disputable = canBeFalsePositive(ruleId);
 
+  if (validatedAutomatically && validation === 'confirmed') {
+    return (
+      <div className="flex w-full flex-col gap-2 border-t border-border pt-3">
+        <div>
+          <Badge variant="good">Confirmado automaticamente</Badge>
+        </div>
+        <p className="text-label text-text-muted">
+          Regra objetiva (atributo ausente ou inválido, nome vazio): o sistema confirmou na coleta,
+          sem precisar de validação manual.
+        </p>
+      </div>
+    );
+  }
   return (
     <div className="flex w-full flex-col gap-2 border-t border-border pt-3">
       <div className="flex flex-wrap items-center gap-2">

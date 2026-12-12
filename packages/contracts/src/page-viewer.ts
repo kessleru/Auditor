@@ -19,6 +19,8 @@ export const pageViewerMarkerSchema = z.object({
   severity: z.enum(severities),
   validation: z.enum(findingValidations),
   validationNote: z.string().nullable(),
+  /** Regra objetiva confirmada pelo sistema na coleta (ADR 0026). */
+  validatedAutomatically: z.boolean(),
   selector: z.string(),
   htmlSnippet: z.string(),
   screenshotUrl: z.string().nullable(),

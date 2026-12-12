@@ -69,6 +69,8 @@ describe('GET /api/v1/findings/:id/screenshot', () => {
 
   it('sem sessão, só a foto de achado confirmado (a visão pública só mostra confirmados)', async () => {
     const { app, withPhoto } = await collected();
+    // Como numa regra que depende de interpretação: pendente até a validação.
+    db.update(findings).set({ validation: 'pending', validatedAutomatically: false }).run();
     expect((await request(app).get(url(withPhoto.id))).status).toBe(404);
 
     db.update(findings).set({ validation: 'confirmed' }).where(eq(findings.id, withPhoto.id)).run();

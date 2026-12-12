@@ -29,6 +29,7 @@ export function PagesTab() {
               findingId={marker.findingId}
               ruleId={marker.ruleId}
               validation={marker.validation}
+              validatedAutomatically={marker.validatedAutomatically}
               validationNote={marker.validationNote}
               label={`${marker.title} (${marker.selector})`}
             />

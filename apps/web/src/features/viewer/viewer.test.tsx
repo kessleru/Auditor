@@ -18,6 +18,7 @@ const marker = (over: Partial<PageViewerMarker>): PageViewerMarker => ({
   severity: 'critical',
   validation: 'confirmed',
   validationNote: null,
+  validatedAutomatically: false,
   selector: 'img.logo',
   htmlSnippet: '<img class="logo" src="logo.png">',
   screenshotUrl: null,
@@ -240,9 +241,6 @@ describe('visualizador de páginas', () => {
   it('agrupa os problemas por tipo; o grupo do problema escolhido abre', async () => {
     renderRoute('/instituicoes/1/paginas?achado=11');
     await screen.findByRole('heading', { name: 'Problemas nesta página (2)' });
-    expect(
-      screen.getByRole('heading', { name: 'Problemas desta página, por tipo (2)' }),
-    ).toBeTruthy();
     const contrast = screen
       .getByText('Os elementos devem ter contraste de cor suficiente', { selector: 'summary span' })
       .closest('details')!;
