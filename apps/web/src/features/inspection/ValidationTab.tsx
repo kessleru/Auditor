@@ -1,7 +1,7 @@
 import { pageFunctionLabels, type InspectionProblem, type Severity } from '@auditoria-rf/contracts';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useOutletContext } from 'react-router';
-import { Badge, Button, Choice, FindingCard, FindingPreview, Note } from '../../components/ui';
+import { Badge, Button, Choice, FindingCard, FindingPreview } from '../../components/ui';
 import { ApiError } from '../../lib/api';
 import { QueryState } from '../results/QueryState';
 import { useInspectionFindings, useValidateRule } from './api';
@@ -184,10 +184,11 @@ export function ValidationTab() {
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-surface p-5 shadow-card">
                 <div className="flex min-w-0 flex-1 basis-64 flex-col gap-2">
                   <p ref={progressRef} tabIndex={-1} className="text-card text-text">
-                    {counts.problems - counts.pending} de {counts.problems}{' '}
-                    {counts.problems === 1 ? 'problema validado' : 'problemas validados'}
+                    {counts.problems === 0
+                      ? 'Nada para validar'
+                      : `${counts.problems - counts.pending} de ${counts.problems} ${counts.problems === 1 ? 'problema validado' : 'problemas validados'}`}
                   </p>
-                  <p className="text-label text-text-muted">
+                  <p className="text-label text-text-muted" hidden={counts.problems === 0}>
                     {counts.confirmed} {counts.confirmed === 1 ? 'confirmado' : 'confirmados'} ·{' '}
                     {counts.falsePositive}{' '}
                     {counts.falsePositive === 1 ? 'falso positivo' : 'falsos positivos'} ·{' '}
@@ -195,16 +196,14 @@ export function ValidationTab() {
                   </p>
                   {counts.automatic > 0 ? (
                     <p className="text-label text-text-muted">
-                      Fora desta lista:{' '}
                       {counts.automatic === 1
-                        ? '1 problema de regra objetiva, confirmado'
-                        : `${counts.automatic} problemas de regras objetivas, confirmados`}{' '}
-                      automaticamente pelo sistema (não precisam de validação; aparecem em
-                      &ldquo;Páginas com marcações&rdquo;).
+                        ? '1 problema de regra objetiva já foi confirmado'
+                        : `${counts.automatic} problemas de regras objetivas já foram confirmados`}{' '}
+                      pelo sistema.
                     </p>
                   ) : null}
                 </div>
-                <div className="flex flex-col items-start gap-1">
+                <div className="flex flex-col items-start gap-1" hidden={counts.problems === 0}>
                   <Choice
                     type="checkbox"
                     checked={onlyPending}
@@ -212,15 +211,16 @@ export function ValidationTab() {
                     label="Mostrar só os pendentes"
                   />
                   <p className="text-label text-text-muted" aria-live="polite">
-                    {filtered
-                      ? `${shown} de ${counts.problems} problemas exibidos`
-                      : `${counts.problems} ${counts.problems === 1 ? 'problema exibido' : 'problemas exibidos'}`}
+                    {filtered ? `${shown} de ${counts.problems} problemas exibidos` : ''}
                   </p>
                 </div>
                 <p className="sr-only" aria-live="polite">
                   {batchMessage}
                 </p>
-                <div className="flex w-full flex-wrap items-end gap-3">
+                <div
+                  className="flex w-full flex-wrap items-end gap-3"
+                  hidden={counts.problems === 0}
+                >
                   <div className="flex min-w-0 flex-1 basis-64 flex-col gap-1.5">
                     <label htmlFor={ruleFilterId} className="text-label font-medium text-text">
                       Regra
@@ -309,8 +309,7 @@ export function ValidationTab() {
                     </div>
                     {group.kind === 'template' ? (
                       <p className="text-body text-text-muted">
-                        Problemas do cabeçalho e do rodapé, repetidos em quase todas as páginas.
-                        Corrigir uma vez resolve o portal inteiro.
+                        Cabeçalho e rodapé: corrigir uma vez resolve todas as páginas.
                       </p>
                     ) : null}
                     <ul className="flex flex-col gap-5">
@@ -329,12 +328,6 @@ export function ValidationTab() {
                 );
               })}
               <IncompleteChecks collectionId={collectionId} institutionId={institutionId} />
-              <Note title="Por que registrar os falsos positivos">
-                A taxa de confirmação dos achados automatizados é resultado da pesquisa: ela mede o
-                quanto a ferramenta pode ser usada sem revisão humana. Descartar silenciosamente um
-                falso positivo perderia esse dado. A validação vale para o problema inteiro, em
-                todas as páginas em que ele aparece.
-              </Note>
             </>
           );
         }}

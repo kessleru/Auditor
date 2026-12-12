@@ -146,7 +146,9 @@ export function PageViewer({ viewer, renderActions, headingLevel = 2 }: PageView
 
   return (
     <div className="flex flex-col gap-4">
-      <PageNavigation pages={pages} current={page} onChoose={(id) => choose(id, null)} />
+      {pages.length > 1 ? (
+        <PageNavigation pages={pages} current={page} onChoose={(id) => choose(id, null)} />
+      ) : null}
       <PageBody
         key={page.pageId}
         viewer={viewer}
@@ -448,11 +450,6 @@ function PageBody({
                 actions={renderActions?.(selected)}
                 said={reading.data?.bySelector[selected.selector]}
               />
-            ) : markers.length > 0 ? (
-              <p className="rounded-md bg-muted p-3 text-body text-text">
-                Escolha um problema na lista abaixo, ou clique numa caixa sobre a página, para ver o
-                que é e onde está.
-              </p>
             ) : null}
 
             {contrastMode ? null : markers.length === 0 ? (
@@ -463,9 +460,6 @@ function PageBody({
               </p>
             ) : (
               <div className="flex flex-col gap-2">
-                <SubHeading className="text-label font-medium text-text-muted">
-                  Problemas desta página, por tipo ({groups.length})
-                </SubHeading>
                 <ul className="flex flex-col gap-1.5">
                   {groups.map((group) => {
                     const open =
@@ -943,8 +937,8 @@ function PageFrame({
         ) : null}
       </div>
       <p className="text-label text-text-muted">
-        O código da página é o salvo na coleta; estilos, imagens e fontes são buscados no portal
-        agora e podem ter mudado. Nada da página roda aqui: links e formulários ficam parados.
+        Código salvo na coleta; imagens e estilos vêm do portal hoje. Links e formulários não
+        funcionam aqui.
       </p>
     </div>
   );

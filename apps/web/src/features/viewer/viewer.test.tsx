@@ -241,9 +241,6 @@ describe('visualizador de páginas', () => {
   it('agrupa os problemas por tipo; o grupo do problema escolhido abre', async () => {
     renderRoute('/instituicoes/1/paginas?achado=11');
     await screen.findByRole('heading', { name: 'Problemas nesta página (2)' });
-    expect(
-      screen.getByRole('heading', { name: 'Problemas desta página, por tipo (2)' }),
-    ).toBeTruthy();
     const contrast = screen
       .getByText('Os elementos devem ter contraste de cor suficiente', { selector: 'summary span' })
       .closest('details')!;

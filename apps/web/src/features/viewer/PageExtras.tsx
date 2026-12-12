@@ -163,6 +163,9 @@ export function PassesPanel({
 /** Resultado do teste do botão de alto contraste do portal (só para o auditor). */
 export function HighContrastNote({ result }: { result: HighContrast | null }) {
   if (!result) return null;
+  // Sem botão: uma linha só, sem cartão.
+  if (!result.found && !result.error)
+    return <p className="text-label text-text-muted">Modo alto contraste: botão não encontrado.</p>;
   return (
     <section
       aria-label="Modo alto contraste do portal"
@@ -180,11 +183,7 @@ export function HighContrastNote({ result }: { result: HighContrast | null }) {
       </p>
       {result.error ? (
         <p className="text-label text-text-muted">{result.error}</p>
-      ) : !result.found ? (
-        <p className="text-label text-text-muted">
-          O motor não achou um botão de alto contraste nesta página.
-        </p>
-      ) : (
+      ) : !result.found ? null : (
         <>
           <p className="text-label text-text">
             Botão &quot;{result.control ?? 'sem nome'}&quot; encontrado e acionado. Contraste

@@ -38,8 +38,7 @@ export function IncompleteChecks({
         </Badge>
       </h2>
       <p className="text-body text-text-muted">
-        O axe não conseguiu decidir sozinho (por exemplo, texto sobre imagem de fundo). Ficam fora
-        da nota e não viram problema: confira no portal. A decisão sobre elas não é registrada aqui.
+        Ficam fora da nota e não viram problema (ex.: texto sobre imagem de fundo).
       </p>
       {pagesWithoutResults > 0 ? (
         <p className="text-label text-text-muted">

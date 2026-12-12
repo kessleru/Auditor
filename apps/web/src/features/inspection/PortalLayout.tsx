@@ -101,59 +101,57 @@ export function PortalLayout() {
         title={`${portal.name} (${portal.acronym})`}
         documentTitle={`${tabLabel} — ${portal.acronym}`}
         breadcrumb={trilha}
-        caption={`Portal ${index + 1} de ${sample.length} em inspeção`}
+        caption={sample.length > 1 ? `Portal ${index + 1} de ${sample.length}` : undefined}
         meta={[
           { label: 'Domínio', value: portal.domain },
           {
             label: 'Coleta',
             value: collection.finishedAt ? formatDate(collection.finishedAt) : '—',
           },
-          {
-            label: 'Páginas avaliadas',
-            value: portal.pagesEvaluated,
-          },
         ]}
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            {prev ? (
-              <Link
-                to={`/inspecao/${collectionId}/${prev.institutionId}/${tab}`}
-                aria-label={`Portal anterior: ${prev.acronym}`}
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3 text-label font-medium hover:bg-muted"
-              >
-                <ArrowLeft aria-hidden="true" size={16} strokeWidth={1.75} /> Anterior
-              </Link>
-            ) : null}
-            <form onSubmit={go} className="flex items-center gap-2">
-              <label htmlFor={selectId} className="sr-only">
-                Trocar de portal
-              </label>
-              <select
-                id={selectId}
-                value={choice}
-                onChange={(e) => setChoice(Number(e.target.value))}
-                className="min-h-10 rounded-md border border-border-strong bg-surface px-2 text-label"
-              >
-                {sample.map((p, i) => (
-                  <option key={p.institutionId} value={p.institutionId}>
-                    Portal {i + 1} de {sample.length} · {p.acronym}
-                  </option>
-                ))}
-              </select>
-              <Button type="submit" variant="secondary" className="min-h-10 px-3">
-                Ir
-              </Button>
-            </form>
-            {next ? (
-              <Link
-                to={`/inspecao/${collectionId}/${next.institutionId}/${tab}`}
-                aria-label={`Próximo portal: ${next.acronym}`}
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3 text-label font-medium hover:bg-muted"
-              >
-                Próximo <ArrowRight aria-hidden="true" size={16} strokeWidth={1.75} />
-              </Link>
-            ) : null}
-          </div>
+          sample.length < 2 ? undefined : (
+            <div className="flex flex-wrap items-center gap-2">
+              {prev ? (
+                <Link
+                  to={`/inspecao/${collectionId}/${prev.institutionId}/${tab}`}
+                  aria-label={`Portal anterior: ${prev.acronym}`}
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3 text-label font-medium hover:bg-muted"
+                >
+                  <ArrowLeft aria-hidden="true" size={16} strokeWidth={1.75} /> Anterior
+                </Link>
+              ) : null}
+              <form onSubmit={go} className="flex items-center gap-2">
+                <label htmlFor={selectId} className="sr-only">
+                  Trocar de portal
+                </label>
+                <select
+                  id={selectId}
+                  value={choice}
+                  onChange={(e) => setChoice(Number(e.target.value))}
+                  className="min-h-10 rounded-md border border-border-strong bg-surface px-2 text-label"
+                >
+                  {sample.map((p, i) => (
+                    <option key={p.institutionId} value={p.institutionId}>
+                      Portal {i + 1} de {sample.length} · {p.acronym}
+                    </option>
+                  ))}
+                </select>
+                <Button type="submit" variant="secondary" className="min-h-10 px-3">
+                  Ir
+                </Button>
+              </form>
+              {next ? (
+                <Link
+                  to={`/inspecao/${collectionId}/${next.institutionId}/${tab}`}
+                  aria-label={`Próximo portal: ${next.acronym}`}
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3 text-label font-medium hover:bg-muted"
+                >
+                  Próximo <ArrowRight aria-hidden="true" size={16} strokeWidth={1.75} />
+                </Link>
+              ) : null}
+            </div>
+          )
         }
       />
 
