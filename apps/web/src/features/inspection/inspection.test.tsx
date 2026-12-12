@@ -1,7 +1,7 @@
 import type { InspectionFindings, InspectionPortal } from '@auditoria-rf/contracts';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { expectNoAxeViolations } from '../../test/axe';
 import { publicRoutes } from '../../test/fixtures';
 import { renderRoute, stubApi } from '../../test/render';
@@ -213,11 +213,9 @@ describe('portal: contexto, abas e validação (3.3)', () => {
     expect(screen.getByText('Nenhum problema com esses filtros.')).toBeTruthy();
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Regra' }), '');
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Severidade' }), '');
-    expect(screen.getByText('2 problemas exibidos')).toBeTruthy();
+    expect(screen.queryByText(/problemas exibidos/)).toBeNull();
     // Regras objetivas confirmadas pelo sistema ficam fora da lista (ADR 0026).
-    expect(
-      screen.getByText(/3 problemas de regras objetivas, confirmados automaticamente/),
-    ).toBeTruthy();
+    expect(screen.getByText(/3 problemas de regras objetivas já foram confirmados/)).toBeTruthy();
 
     await userEvent.click(screen.getByRole('checkbox', { name: 'Mostrar só os pendentes' }));
     expect(screen.getByText('1 de 2 problemas exibidos')).toBeTruthy();
@@ -306,6 +304,7 @@ describe('tarefas-alvo (3.1)', () => {
                 active: true,
               },
               inspection: null,
+              targetUrl: null,
             },
             {
               task: {
@@ -316,6 +315,7 @@ describe('tarefas-alvo (3.1)', () => {
                 active: true,
               },
               inspection: null,
+              targetUrl: null,
             },
           ],
         },
@@ -328,11 +328,12 @@ describe('tarefas-alvo (3.1)', () => {
     const { container } = renderRoute('/inspecao/5/1/tarefas');
     await screen.findByRole('heading', { level: 2, name: 'Encontrar um canal de contato.' });
     await expectNoAxeViolations(container);
-    expect(
-      screen
-        .getByRole('link', { name: 'Abrir a página inicial de IFTM (nova janela)' })
-        .getAttribute('href'),
-    ).toBe('https://iftm.edu.br');
+    // Iniciar mostra o resumo; o botão dele abre a página inicial e liga o cronômetro.
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    await userEvent.click(screen.getByRole('button', { name: /^Iniciar/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Abrir o portal e começar/ }));
+    expect(open).toHaveBeenCalledWith('https://iftm.edu.br', 'auditoria-rf-portal');
+    open.mockRestore();
 
     for (let i = 0; i < 3; i++)
       await userEvent.click(screen.getByRole('button', { name: 'Registrar uma interação' }));

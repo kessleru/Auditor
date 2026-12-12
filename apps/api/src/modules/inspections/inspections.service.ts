@@ -420,11 +420,13 @@ export function createInspectionsService(
       const collection = finishedCollection(collectionId);
       requireInSample(collectionId, institutionId);
       const inspections = repo.taskInspectionsOf(collectionId, institutionId);
+      const { pages } = problemsOf(collectionId, institutionId);
       return tasksFor(collection.scope).map((task) => {
         const inspection = inspections.find((i) => i.taskId === task.id);
         return {
           task: toTask(task),
           inspection: inspection ? toInspection(inspection) : null,
+          targetUrl: pages.find((p) => p.functionKey === task.functionKey)?.url ?? null,
         };
       });
     },

@@ -276,7 +276,14 @@ export const taskInspectionSchema = z.object({
 export type TaskInspection = z.infer<typeof taskInspectionSchema>;
 
 export const portalTasksSchema = z.object({
-  tasks: z.array(z.object({ task: targetTaskSchema, inspection: taskInspectionSchema.nullable() })),
+  tasks: z.array(
+    z.object({
+      task: targetTaskSchema,
+      inspection: taskInspectionSchema.nullable(),
+      /** Página da função avaliada nesta coleta: onde a tarefa deve terminar (`null`: sem rota). */
+      targetUrl: z.string().nullable(),
+    }),
+  ),
 });
 
 // Verificação assistiva --------------------------------------------------------

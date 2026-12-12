@@ -169,7 +169,13 @@ describe('validação dos achados (tela 3.3)', () => {
     await selectSample([ifa.institution.id]);
 
     const result = inspectionFindingsSchema.parse((await agent.get(url)).body);
-    expect(result.counts).toEqual({ problems: 2, confirmed: 0, falsePositive: 0, pending: 2, automatic: 0 });
+    expect(result.counts).toEqual({
+      problems: 2,
+      confirmed: 0,
+      falsePositive: 0,
+      pending: 2,
+      automatic: 0,
+    });
     expect(
       result.groups.map((g) => [g.kind, g.page?.url ?? null, g.problems.map((p) => p.ruleId)]),
     ).toEqual([
@@ -220,7 +226,13 @@ describe('validação dos achados (tela 3.3)', () => {
     expect(final.body.error.code).toBe('FALSE_POSITIVE_FINAL');
 
     const after = inspectionFindingsSchema.parse((await agent.get(url)).body);
-    expect(after.counts).toEqual({ problems: 2, confirmed: 1, falsePositive: 1, pending: 0, automatic: 0 });
+    expect(after.counts).toEqual({
+      problems: 2,
+      confirmed: 1,
+      falsePositive: 1,
+      pending: 0,
+      automatic: 0,
+    });
     expect(after.groups[1]!.problems[0]!.validationNote).toBe(
       'O link tem nome via aria-label no elemento pai.',
     );
