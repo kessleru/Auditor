@@ -10,7 +10,7 @@ import { defineConfig } from 'vitest/config';
 function appVersion(): string {
   if (process.env.APP_VERSION) return process.env.APP_VERSION;
   try {
-    return execSync("git log -1 --format='%h de %cd' --date=format:'%d/%m/%Y'", {
+    return execSync("git log -1 --format='%h de %cd' --date=format-local:'%d/%m/%Y às %H:%M'", {
       stdio: ['ignore', 'pipe', 'ignore'],
     })
       .toString()

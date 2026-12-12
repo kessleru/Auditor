@@ -14,6 +14,7 @@ import { Button, Logo, PageTitle, SkipLink, TextField } from '../../components/u
 import { ApiError, apiRequest } from '../../lib/api';
 import { formatDate } from '../../lib/format';
 import { useMethodology, usePublicSummary } from '../results/api';
+import { APP_VERSION } from '../../version';
 import { PasswordField } from './PasswordField';
 import { auditorQueryKey, useAuditor } from './useAuditor';
 
@@ -253,6 +254,7 @@ export function LoginPage() {
               )}
               .
             </p>
+            <p>Versão {APP_VERSION}</p>
           </div>
         </div>
       </main>
