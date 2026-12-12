@@ -7,6 +7,7 @@ import type {
   replaceRouteSchema,
   updateRouteSchema,
 } from '@auditoria-rf/contracts';
+import { pageFunctionLabels } from '@auditoria-rf/contracts';
 import type { z } from 'zod';
 import { DEV_HOST_REASON, isDevHost, normalizeUrl } from '../../infra/crawler/url.js';
 import { AppError, NotFoundError } from '../../shared/errors.js';
@@ -59,6 +60,21 @@ export function createRoutesService(
       );
     }
     repo.update(current.id, { status: 'suggested', confirmedAt: null });
+  };
+
+  /**
+   * Uma página representa uma função só. Antes, confirmar para outra função uma página já
+   * confirmada a tirava da primeira em silêncio, e a primeira voltava para a revisão.
+   */
+  const guardInUse = (route: RouteWithFunction | undefined, fnId: number | null) => {
+    if (!route || route.status !== 'confirmed' || route.functionId === null) return;
+    if (route.functionId === fnId || !route.functionKey) return;
+    throw new AppError(
+      409,
+      'ROUTE_IN_USE',
+      `Esta página já está confirmada para "${pageFunctionLabels[route.functionKey]}". Cada página representa uma função só: se o portal não tem uma página própria para esta função, registre que não existe e diga onde a informação aparece.`,
+      { routeId: route.id },
+    );
   };
 
   return {
@@ -123,6 +139,7 @@ export function createRoutesService(
         const finalFunctionId =
           changes.functionId !== undefined ? changes.functionId : route.functionId;
         if (finalStatus === 'confirmed' && finalFunctionId !== null) {
+          guardInUse(route, finalFunctionId);
           // Rota confirmada desfaz a marcação de "não encontrada" da função.
           repo.deleteAbsence(route.institutionId, finalFunctionId);
           releaseFunction(
@@ -164,6 +181,7 @@ export function createRoutesService(
         const fnId = functionId(input.functionKey);
         repo.deleteAbsence(institutionId, fnId);
         const existing = repo.findByNormalizedUrl(institutionId, url);
+        guardInUse(existing ? getRoute(existing.id) : undefined, fnId);
         releaseFunction(institutionId, fnId, existing?.id ?? null, input.replaceConfirmed ?? false);
         const confirmedAt = now();
         if (existing) {

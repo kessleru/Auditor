@@ -35,7 +35,7 @@ info() { printf '%s==>%s %s\n' "$VERDE" "$FIM" "$*"; }
 aviso() { printf '%s!!%s %s\n' "$AMARELO" "$FIM" "$*" >&2; }
 erro() { printf '%sErro:%s %s\n' "$VERMELHO" "$FIM" "$*" >&2; exit 1; }
 
-versao_codigo() { git -C "$RAIZ" log -1 --format='%h de %cd' --date=format:'%d/%m/%Y' 2>/dev/null || true; }
+versao_codigo() { git -C "$RAIZ" log -1 --format='%h de %cd' --date=format-local:'%d/%m/%Y às %H:%M' 2>/dev/null || true; }
 versao_imagem() {
   docker image inspect auditoria-rf-web:local --format '{{index .Config.Labels "auditoria.versao"}}' 2>/dev/null || true
 }
@@ -173,7 +173,7 @@ eh_clone() { [ -d "$RAIZ/.git" ] && command -v git >/dev/null 2>&1; }
 
 versao() {
   if eh_clone; then
-    g log -1 --date=format:'%d/%m/%Y' --format='Versão %h, de %cd: %s'
+    g log -1 --date=format-local:'%d/%m/%Y às %H:%M' --format='Versão %h, de %cd: %s'
   else
     echo "Versão desconhecida (pasta baixada em zip, sem o histórico do Git)."
   fi
