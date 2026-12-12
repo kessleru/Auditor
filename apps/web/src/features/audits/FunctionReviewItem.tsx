@@ -176,11 +176,19 @@ export function FunctionReviewItem({
                 ) : null}
                 {others.length > 0 ? (
                   <optgroup label="Outras URLs do portal">
-                    {others.map((route) => (
-                      <option key={route.id} value={route.id}>
-                        {optionText(route)}
-                      </option>
-                    ))}
+                    {others.map((route) => {
+                      // Página confirmada para outra função não pode ser reaproveitada.
+                      const usedBy =
+                        route.status === 'confirmed' && route.functionKey
+                          ? pageFunctionLabels[route.functionKey]
+                          : null;
+                      return (
+                        <option key={route.id} value={route.id} disabled={usedBy !== null}>
+                          {optionText(route)}
+                          {usedBy ? ` (já usada em ${usedBy})` : ''}
+                        </option>
+                      );
+                    })}
                   </optgroup>
                 ) : null}
               </select>
