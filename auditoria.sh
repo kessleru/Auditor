@@ -264,7 +264,12 @@ Desfaça com: git -C \"$RAIZ\" checkout -- .   (descarta essas alterações)"
   preparar
   liberar_tela
   info "Montando a versão nova (só as partes que mudaram)..."
-  dc build --pull
+  # --pull consulta o Docker Hub por imagens-base novas; sem acesso a ele (rede lenta, IPv6 sem
+  # rota), monta com as que já estão na máquina.
+  if ! dc build --pull; then
+    aviso "Não consegui falar com o Docker Hub. Montando com as imagens-base que já estão aqui..."
+    dc build || erro "A montagem falhou. Confira a internet e rode ./auditoria.sh atualizar de novo."
+  fi
   dc up -d
   esperar_pronto
   # Camadas da imagem antiga, que ninguém mais usa (as imagens em uso e os dados ficam).
