@@ -431,6 +431,18 @@ export function createInspectionsService(
       });
     },
 
+    /** Página inicial do portal, onde a gravação de uma tarefa-alvo começa (ADR 0027). */
+    taskStartUrl(collectionId: number, institutionId: number, taskId: number) {
+      const collection = finishedCollection(collectionId);
+      requireInSample(collectionId, institutionId);
+      if (!tasksFor(collection.scope).some((t) => t.id === taskId)) {
+        throw new AppError(422, 'TASK_NOT_IN_SCOPE', 'Tarefa fora do escopo desta coleta.');
+      }
+      const [institution] = repo.institutionsByIds([institutionId]);
+      if (!institution) throw new AppError(404, 'NOT_FOUND', 'Instituição não encontrada.');
+      return `https://${institution.domain}`;
+    },
+
     saveTaskInspection(input: TaskInput, inspectorId: number): TaskInspection {
       const collection = finishedCollection(input.collectionId);
       requireInSample(input.collectionId, input.institutionId);

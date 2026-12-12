@@ -328,10 +328,10 @@ describe('tarefas-alvo (3.1)', () => {
     const { container } = renderRoute('/inspecao/5/1/tarefas');
     await screen.findByRole('heading', { level: 2, name: 'Encontrar um canal de contato.' });
     await expectNoAxeViolations(container);
-    // Iniciar mostra o resumo; o botão dele abre a página inicial e liga o cronômetro.
+    // Iniciar mostra o resumo; contar à mão abre a página inicial e liga o cronômetro.
     const open = vi.spyOn(window, 'open').mockReturnValue(null);
     await userEvent.click(screen.getByRole('button', { name: /^Iniciar/ }));
-    await userEvent.click(screen.getByRole('button', { name: /Abrir o portal e começar/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Contar à mão' }));
     expect(open).toHaveBeenCalledWith('https://iftm.edu.br', 'auditoria-rf-portal');
     open.mockRestore();
 
@@ -442,5 +442,106 @@ describe('verificação assistiva (3.2)', () => {
         note: 'Menu não recebe foco.',
       }),
     );
+  });
+});
+
+describe('gravação automática da tarefa-alvo (ADR 0027)', () => {
+  const tasks = {
+    tasks: [
+      {
+        task: {
+          id: 1,
+          title: 'Contato institucional',
+          description: 'Encontrar um canal de contato.',
+          functionKey: 'home',
+          active: true,
+        },
+        inspection: null,
+        targetUrl: 'https://iftm.edu.br/contato',
+      },
+    ],
+  };
+  const recording = (over: Record<string, unknown>) => ({
+    recording: {
+      taskId: 1,
+      running: true,
+      seconds: 12,
+      interactions: 2,
+      depth: 1,
+      path: [
+        { url: 'https://iftm.edu.br/', title: 'Início' },
+        { url: 'https://iftm.edu.br/institucional', title: 'Institucional' },
+      ],
+      endedReason: null,
+      ...over,
+    },
+  });
+
+  it('grava no navegador do sistema e, ao chegar, preenche tempo, cliques, profundidade e caminho', async () => {
+    let started: unknown;
+    stubApi(auditor, {
+      routes: {
+        ...base,
+        'GET /collections/5/institutions/1/tasks': tasks,
+        'GET /task-recordings/current': { recording: null },
+        'POST /task-recordings': (init: RequestInit | undefined) => {
+          started = JSON.parse(String(init?.body));
+          return Response.json(recording({}), { status: 201 });
+        },
+        'POST /task-recordings/current/stop': () => {
+          return Response.json(
+            recording({
+              running: false,
+              seconds: 40,
+              interactions: 4,
+              depth: 2,
+              endedReason: 'stopped',
+            }),
+          );
+        },
+        'DELETE /task-recordings/current': () => new Response(null, { status: 204 }),
+      },
+    });
+    const { container } = renderRoute('/inspecao/5/1/tarefas');
+    await screen.findByRole('heading', { level: 2, name: 'Encontrar um canal de contato.' });
+    await userEvent.click(screen.getByRole('button', { name: /^Iniciar/ }));
+    expect(screen.getByText('https://iftm.edu.br/contato')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: /Começar gravando/ }));
+    expect(started).toEqual({ collectionId: 5, institutionId: 1, taskId: 1 });
+
+    expect(await screen.findByText('Gravando no navegador do sistema')).toBeTruthy();
+    expect(screen.getByText('0:12')).toBeTruthy();
+    expect(
+      (screen.getByRole('button', { name: 'Registrar uma interação' }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    await expectNoAxeViolations(container);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Cheguei' }));
+    await waitFor(() => expect(screen.queryByText('Gravando no navegador do sistema')).toBeNull());
+    expect(screen.getByText('0:40')).toBeTruthy();
+    expect((screen.getByLabelText(/Profundidade/) as HTMLInputElement).value).toBe('2');
+    expect(screen.getByText('Institucional')).toBeTruthy();
+  });
+
+  it('sem tela no servidor, explica e deixa contar à mão', async () => {
+    stubApi(auditor, {
+      routes: {
+        ...base,
+        'GET /collections/5/institutions/1/tasks': tasks,
+        'GET /task-recordings/current': { recording: null },
+        'POST /task-recordings': () =>
+          Response.json(
+            { error: { code: 'NO_DISPLAY', message: 'Este computador não tem tela.' } },
+            { status: 409 },
+          ),
+      },
+    });
+    renderRoute('/inspecao/5/1/tarefas');
+    await screen.findByRole('heading', { level: 2, name: 'Encontrar um canal de contato.' });
+    await userEvent.click(screen.getByRole('button', { name: /^Iniciar/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Começar gravando/ }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Este computador não tem tela.');
+    expect(screen.getByRole('button', { name: 'Contar à mão' })).toBeTruthy();
   });
 });

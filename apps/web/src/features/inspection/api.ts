@@ -1,5 +1,7 @@
 import {
   type AssistiveCheckInput,
+  currentTaskRecordingSchema,
+  type TaskRecordingStart,
   type AssistiveCheckKind,
   type FindingValidationInput,
   inspectionFindingsSchema,
@@ -143,4 +145,46 @@ export function useSaveAssistiveCheck(c: number, i: number) {
       }),
     onSuccess: refresh,
   });
+}
+
+/** Gravação automática da tarefa-alvo (ADR 0027): atualiza a cada segundo enquanto grava. */
+const recordingKey = ['task-recording'] as const;
+
+export function useTaskRecording() {
+  return useQuery({
+    queryKey: recordingKey,
+    queryFn: () =>
+      apiRequest('/task-recordings/current', { schema: currentTaskRecordingSchema }).then(
+        (r) => r.recording,
+      ),
+    refetchInterval: (q) => (q.state.data?.running ? 1000 : false),
+  });
+}
+
+export function useTaskRecordingActions() {
+  const qc = useQueryClient();
+  const set = (r: z.infer<typeof currentTaskRecordingSchema>) =>
+    qc.setQueryData(recordingKey, r.recording);
+  const start = useMutation({
+    mutationFn: (input: TaskRecordingStart) =>
+      apiRequest('/task-recordings', {
+        method: 'POST',
+        body: input,
+        schema: currentTaskRecordingSchema,
+      }),
+    onSuccess: set,
+  });
+  const stop = useMutation({
+    mutationFn: () =>
+      apiRequest('/task-recordings/current/stop', {
+        method: 'POST',
+        schema: currentTaskRecordingSchema,
+      }),
+    onSuccess: set,
+  });
+  const discard = useMutation({
+    mutationFn: () => apiRequest('/task-recordings/current', { method: 'DELETE' }),
+    onSuccess: () => qc.setQueryData(recordingKey, null),
+  });
+  return { start, stop, discard };
 }

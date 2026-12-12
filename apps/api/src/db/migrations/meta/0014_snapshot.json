@@ -69,10 +69,7 @@
       "indexes": {
         "assistive_checks_collection_page_id_kind_unique": {
           "name": "assistive_checks_collection_page_id_kind_unique",
-          "columns": [
-            "collection_page_id",
-            "kind"
-          ],
+          "columns": ["collection_page_id", "kind"],
           "isUnique": true
         }
       },
@@ -81,12 +78,8 @@
           "name": "assistive_checks_collection_page_id_collection_pages_id_fk",
           "tableFrom": "assistive_checks",
           "tableTo": "collection_pages",
-          "columnsFrom": [
-            "collection_page_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["collection_page_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -94,12 +87,8 @@
           "name": "assistive_checks_inspector_id_users_id_fk",
           "tableFrom": "assistive_checks",
           "tableTo": "users",
-          "columnsFrom": [
-            "inspector_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["inspector_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -166,9 +155,7 @@
       "indexes": {
         "audit_drafts_created_by_unique": {
           "name": "audit_drafts_created_by_unique",
-          "columns": [
-            "created_by"
-          ],
+          "columns": ["created_by"],
           "isUnique": true
         }
       },
@@ -177,12 +164,8 @@
           "name": "audit_drafts_created_by_users_id_fk",
           "tableFrom": "audit_drafts",
           "tableTo": "users",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -190,12 +173,8 @@
           "name": "audit_drafts_institution_id_institutions_id_fk",
           "tableFrom": "audit_drafts",
           "tableTo": "institutions",
-          "columnsFrom": [
-            "institution_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["institution_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -343,18 +322,12 @@
       "indexes": {
         "collection_pages_queue_idx": {
           "name": "collection_pages_queue_idx",
-          "columns": [
-            "collection_id",
-            "status"
-          ],
+          "columns": ["collection_id", "status"],
           "isUnique": false
         },
         "collection_pages_collection_id_route_id_unique": {
           "name": "collection_pages_collection_id_route_id_unique",
-          "columns": [
-            "collection_id",
-            "route_id"
-          ],
+          "columns": ["collection_id", "route_id"],
           "isUnique": true
         }
       },
@@ -363,12 +336,8 @@
           "name": "collection_pages_collection_id_collections_id_fk",
           "tableFrom": "collection_pages",
           "tableTo": "collections",
-          "columnsFrom": [
-            "collection_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["collection_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -376,12 +345,8 @@
           "name": "collection_pages_route_id_routes_id_fk",
           "tableFrom": "collection_pages",
           "tableTo": "routes",
-          "columnsFrom": [
-            "route_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["route_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -389,12 +354,8 @@
           "name": "collection_pages_function_id_page_functions_id_fk",
           "tableFrom": "collection_pages",
           "tableTo": "page_functions",
-          "columnsFrom": [
-            "function_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["function_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -485,12 +446,8 @@
           "name": "collections_created_by_users_id_fk",
           "tableFrom": "collections",
           "tableTo": "users",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -600,16 +557,12 @@
       "indexes": {
         "discovery_runs_institution_idx": {
           "name": "discovery_runs_institution_idx",
-          "columns": [
-            "institution_id"
-          ],
+          "columns": ["institution_id"],
           "isUnique": false
         },
         "discovery_runs_status_idx": {
           "name": "discovery_runs_status_idx",
-          "columns": [
-            "status"
-          ],
+          "columns": ["status"],
           "isUnique": false
         }
       },
@@ -618,12 +571,8 @@
           "name": "discovery_runs_institution_id_institutions_id_fk",
           "tableFrom": "discovery_runs",
           "tableTo": "institutions",
-          "columnsFrom": [
-            "institution_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["institution_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -631,12 +580,8 @@
           "name": "discovery_runs_requested_by_users_id_fk",
           "tableFrom": "discovery_runs",
           "tableTo": "users",
-          "columnsFrom": [
-            "requested_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["requested_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -795,16 +740,12 @@
       "indexes": {
         "findings_collection_page_idx": {
           "name": "findings_collection_page_idx",
-          "columns": [
-            "collection_page_id"
-          ],
+          "columns": ["collection_page_id"],
           "isUnique": false
         },
         "findings_fingerprint_idx": {
           "name": "findings_fingerprint_idx",
-          "columns": [
-            "fingerprint"
-          ],
+          "columns": ["fingerprint"],
           "isUnique": false
         }
       },
@@ -813,12 +754,8 @@
           "name": "findings_collection_page_id_collection_pages_id_fk",
           "tableFrom": "findings",
           "tableTo": "collection_pages",
-          "columnsFrom": [
-            "collection_page_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["collection_page_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -826,12 +763,8 @@
           "name": "findings_validated_by_users_id_fk",
           "tableFrom": "findings",
           "tableTo": "users",
-          "columnsFrom": [
-            "validated_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["validated_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -890,10 +823,7 @@
       "indexes": {
         "function_absences_institution_id_function_id_unique": {
           "name": "function_absences_institution_id_function_id_unique",
-          "columns": [
-            "institution_id",
-            "function_id"
-          ],
+          "columns": ["institution_id", "function_id"],
           "isUnique": true
         }
       },
@@ -902,12 +832,8 @@
           "name": "function_absences_institution_id_institutions_id_fk",
           "tableFrom": "function_absences",
           "tableTo": "institutions",
-          "columnsFrom": [
-            "institution_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["institution_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -915,12 +841,8 @@
           "name": "function_absences_function_id_page_functions_id_fk",
           "tableFrom": "function_absences",
           "tableTo": "page_functions",
-          "columnsFrom": [
-            "function_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["function_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -928,12 +850,8 @@
           "name": "function_absences_decided_by_users_id_fk",
           "tableFrom": "function_absences",
           "tableTo": "users",
-          "columnsFrom": [
-            "decided_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["decided_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -985,10 +903,7 @@
       "indexes": {
         "inspection_sample_collection_id_institution_id_unique": {
           "name": "inspection_sample_collection_id_institution_id_unique",
-          "columns": [
-            "collection_id",
-            "institution_id"
-          ],
+          "columns": ["collection_id", "institution_id"],
           "isUnique": true
         }
       },
@@ -997,12 +912,8 @@
           "name": "inspection_sample_collection_id_collections_id_fk",
           "tableFrom": "inspection_sample",
           "tableTo": "collections",
-          "columnsFrom": [
-            "collection_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["collection_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1010,12 +921,8 @@
           "name": "inspection_sample_institution_id_institutions_id_fk",
           "tableFrom": "inspection_sample",
           "tableTo": "institutions",
-          "columnsFrom": [
-            "institution_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["institution_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1023,12 +930,8 @@
           "name": "inspection_sample_selected_by_users_id_fk",
           "tableFrom": "inspection_sample",
           "tableTo": "users",
-          "columnsFrom": [
-            "selected_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["selected_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1088,9 +991,7 @@
       "indexes": {
         "institutions_domain_unique": {
           "name": "institutions_domain_unique",
-          "columns": [
-            "domain"
-          ],
+          "columns": ["domain"],
           "isUnique": true
         }
       },
@@ -1127,9 +1028,7 @@
       "indexes": {
         "page_functions_key_unique": {
           "name": "page_functions_key_unique",
-          "columns": [
-            "key"
-          ],
+          "columns": ["key"],
           "isUnique": true
         }
       },
@@ -1252,10 +1151,7 @@
       "indexes": {
         "routes_institution_id_normalized_url_unique": {
           "name": "routes_institution_id_normalized_url_unique",
-          "columns": [
-            "institution_id",
-            "normalized_url"
-          ],
+          "columns": ["institution_id", "normalized_url"],
           "isUnique": true
         }
       },
@@ -1264,12 +1160,8 @@
           "name": "routes_institution_id_institutions_id_fk",
           "tableFrom": "routes",
           "tableTo": "institutions",
-          "columnsFrom": [
-            "institution_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["institution_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1277,12 +1169,8 @@
           "name": "routes_function_id_page_functions_id_fk",
           "tableFrom": "routes",
           "tableTo": "page_functions",
-          "columnsFrom": [
-            "function_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["function_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1290,12 +1178,8 @@
           "name": "routes_replaced_by_route_id_routes_id_fk",
           "tableFrom": "routes",
           "tableTo": "routes",
-          "columnsFrom": [
-            "replaced_by_route_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["replaced_by_route_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1347,16 +1231,12 @@
       "indexes": {
         "sessions_token_hash_unique": {
           "name": "sessions_token_hash_unique",
-          "columns": [
-            "token_hash"
-          ],
+          "columns": ["token_hash"],
           "isUnique": true
         },
         "sessions_expires_at_idx": {
           "name": "sessions_expires_at_idx",
-          "columns": [
-            "expires_at"
-          ],
+          "columns": ["expires_at"],
           "isUnique": false
         }
       },
@@ -1365,12 +1245,8 @@
           "name": "sessions_user_id_users_id_fk",
           "tableFrom": "sessions",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1425,12 +1301,8 @@
           "name": "target_tasks_function_id_page_functions_id_fk",
           "tableFrom": "target_tasks",
           "tableTo": "page_functions",
-          "columnsFrom": [
-            "function_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["function_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1545,11 +1417,7 @@
       "indexes": {
         "task_inspections_collection_id_institution_id_task_id_unique": {
           "name": "task_inspections_collection_id_institution_id_task_id_unique",
-          "columns": [
-            "collection_id",
-            "institution_id",
-            "task_id"
-          ],
+          "columns": ["collection_id", "institution_id", "task_id"],
           "isUnique": true
         }
       },
@@ -1558,12 +1426,8 @@
           "name": "task_inspections_collection_id_collections_id_fk",
           "tableFrom": "task_inspections",
           "tableTo": "collections",
-          "columnsFrom": [
-            "collection_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["collection_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1571,12 +1435,8 @@
           "name": "task_inspections_institution_id_institutions_id_fk",
           "tableFrom": "task_inspections",
           "tableTo": "institutions",
-          "columnsFrom": [
-            "institution_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["institution_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1584,12 +1444,8 @@
           "name": "task_inspections_task_id_target_tasks_id_fk",
           "tableFrom": "task_inspections",
           "tableTo": "target_tasks",
-          "columnsFrom": [
-            "task_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["task_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1597,12 +1453,8 @@
           "name": "task_inspections_inspector_id_users_id_fk",
           "tableFrom": "task_inspections",
           "tableTo": "users",
-          "columnsFrom": [
-            "inspector_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["inspector_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1654,9 +1506,7 @@
       "indexes": {
         "users_email_unique": {
           "name": "users_email_unique",
-          "columns": [
-            "email"
-          ],
+          "columns": ["email"],
           "isUnique": true
         }
       },

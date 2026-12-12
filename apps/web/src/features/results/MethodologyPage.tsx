@@ -213,6 +213,13 @@ export function MethodologyPage() {
           Uma tarefa-alvo é interrompida ao atingir {TASK_LIMITS.maxSeconds / 60} minutos ou{' '}
           {TASK_LIMITS.maxInteractions} interações, o que vier primeiro.
         </p>
+        <p>
+          A tarefa é feita num navegador aberto pelo sistema, que mede sozinho, a partir da página
+          inicial: o tempo; as interações (cada clique ou Enter/espaço em algo clicável, cada
+          escolha numa lista e cada busca enviada sem clique; rolar a página, passar o mouse e
+          clicar em área vazia não contam); o caminho (as páginas visitadas, na ordem); e a
+          profundidade (os níveis do início até a página final, sem contar idas e voltas).
+        </p>
       </Section>
 
       <Section id="falhas" title="Portais que falharam">

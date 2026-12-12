@@ -51,5 +51,14 @@ export function useStopwatch(initialSeconds: number, limitSeconds: number) {
     setStartedAt(null);
   }, []);
 
-  return { seconds, running, limitReached: seconds >= limitSeconds, start, pause, reset };
+  /** Assume um tempo medido fora (gravação automática), parado. */
+  const set = useCallback(
+    (value: number) => {
+      setAccumulated(Math.min(Math.max(0, value), limitSeconds));
+      setStartedAt(null);
+    },
+    [limitSeconds],
+  );
+
+  return { seconds, running, limitReached: seconds >= limitSeconds, start, pause, reset, set };
 }

@@ -21,6 +21,8 @@ import { createPageViewerRoutes } from './modules/page-viewer/page-viewer.routes
 import { healthRoutes } from './modules/health/health.routes.js';
 import { createInspectionsController } from './modules/inspections/inspections.controller.js';
 import { createInspectionsRoutes } from './modules/inspections/inspections.routes.js';
+import { createTaskRecordingsController } from './modules/task-recordings/task-recordings.controller.js';
+import { createTaskRecordingsRoutes } from './modules/task-recordings/task-recordings.routes.js';
 import { createInstitutionsController } from './modules/institutions/institutions.controller.js';
 import { createInstitutionsRoutes } from './modules/institutions/institutions.routes.js';
 import { createPublicController } from './modules/reports/public.controller.js';
@@ -89,6 +91,9 @@ export function createApp({
   );
   api.use(createResultsRoutes(createResultsController(s.results, s.indicators), requireAuditor));
   api.use(createInspectionsRoutes(createInspectionsController(s.inspections), requireAuditor));
+  api.use(
+    createTaskRecordingsRoutes(createTaskRecordingsController(s.taskRecordings), requireAuditor),
+  );
   const isAuditor = (req: Request) => Boolean(s.auth.authenticate(readSessionToken(req)));
   api.use(createFindingsRoutes(createFindingsController(s.findings, isAuditor)));
   api.use(
