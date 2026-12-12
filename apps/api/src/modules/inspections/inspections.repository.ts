@@ -105,6 +105,7 @@ export function createInspectionsRepository(db: DB) {
           validation: findings.validation,
           validationNote: findings.validationNote,
           validatedInBatch: findings.validatedInBatch,
+          validatedAutomatically: findings.validatedAutomatically,
           selector: findings.selector,
           htmlSnippet: findings.htmlSnippet,
           screenshotPath: findings.screenshotPath,

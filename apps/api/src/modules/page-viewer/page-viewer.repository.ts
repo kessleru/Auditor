@@ -69,6 +69,7 @@ export function createPageViewerRepository(db: DB) {
           severity: findings.severity,
           validation: findings.validation,
           validationNote: findings.validationNote,
+          validatedAutomatically: findings.validatedAutomatically,
           selector: findings.selector,
           htmlSnippet: findings.htmlSnippet,
           screenshotPath: findings.screenshotPath,

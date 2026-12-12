@@ -1,3 +1,4 @@
+import { canBeFalsePositive } from '@auditoria-rf/contracts';
 import type {
   CollectionProgress,
   CollectionScope,
@@ -349,16 +350,29 @@ export function createCollectionsRepository(db: DB) {
         .values(
           drafts.map((d) => {
             const decision = decided.get(d.fingerprint);
-            return {
-              ...d,
-              collectionPageId,
-              ...(decision && {
+            if (decision) {
+              return {
+                ...d,
+                collectionPageId,
                 validation: decision.validation,
                 validationNote: decision.validationNote,
                 validatedBy: decision.validatedBy,
                 validatedAt: decision.validatedAt,
-              }),
-            };
+                validatedInBatch: decision.validatedInBatch,
+                validatedAutomatically: decision.validatedAutomatically,
+              };
+            }
+            // Regra objetiva: não cabe falso positivo, o sistema confirma na hora (ADR 0026).
+            if (!canBeFalsePositive(d.ruleId)) {
+              return {
+                ...d,
+                collectionPageId,
+                validation: 'confirmed' as const,
+                validatedAt: new Date(),
+                validatedAutomatically: true,
+              };
+            }
+            return { ...d, collectionPageId };
           }),
         )
         .returning({ id: findings.id, ruleId: findings.ruleId, selector: findings.selector })

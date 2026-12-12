@@ -108,8 +108,9 @@ describe('GET /api/v1/collections/:id/institutions/:institutionId/pages', () => 
     const [home, admission] = viewer.pages;
     expect(home!.previewUrl).toBe(`/api/v1/pages/${home!.pageId}/preview`);
     expect(home!.markers.map((m) => [m.number, m.selector, m.validation])).toEqual([
-      [1, 'img.logo', 'pending'],
-      [2, 'img.banner', 'pending'],
+      // Regra objetiva: confirmada pelo sistema na coleta (ADR 0026).
+      [1, 'img.logo', 'confirmed'],
+      [2, 'img.banner', 'confirmed'],
     ]);
     const logo = home!.markers[0]!;
     // Título e descrição em português (locale do axe), não o `help` em inglês gravado.
@@ -138,6 +139,8 @@ describe('GET /api/v1/public/institutions/:id/pages', () => {
   it('só achados confirmados, sem a justificativa interna', async () => {
     const { app, institution } = await collected();
     const path = `/api/v1/public/institutions/${institution.id}/pages`;
+    // Como numa regra que depende de interpretação: tudo pendente até a validação.
+    db.update(findings).set({ validation: 'pending', validatedAutomatically: false }).run();
     let viewer = pageViewerSchema.parse((await request(app).get(path)).body);
     expect(viewer.scope).toBe('confirmed');
     expect(viewer.pages.flatMap((p) => p.markers)).toEqual([]);

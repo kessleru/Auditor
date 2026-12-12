@@ -103,6 +103,7 @@ export function createInspectionsService(
         validation: first.validation,
         validationNote: first.validationNote,
         validatedInBatch: first.validatedInBatch,
+        validatedAutomatically: first.validatedAutomatically,
         example: findingExample(first),
       };
       return { problem, firstPageId: first.collectionPageId };
@@ -252,7 +253,9 @@ export function createInspectionsService(
     findings(collectionId: number, institutionId: number): InspectionFindings {
       finishedCollection(collectionId);
       requireInSample(collectionId, institutionId);
-      const { pages, problems } = problemsOf(collectionId, institutionId);
+      const { pages, problems: all } = problemsOf(collectionId, institutionId);
+      // Regras objetivas já confirmadas pelo sistema não entram na lista a validar (ADR 0026).
+      const problems = all.filter((p) => !p.problem.validatedAutomatically);
       const template = problems.filter((p) => p.problem.template).map((p) => p.problem);
       const groups: InspectionFindings['groups'] = [];
       if (template.length > 0) groups.push({ kind: 'template', page: null, problems: template });
@@ -268,7 +271,13 @@ export function createInspectionsService(
           });
         }
       }
-      return { counts: countValidations(problems.map((p) => p.problem)), groups };
+      return {
+        counts: {
+          ...countValidations(problems.map((p) => p.problem)),
+          automatic: all.length - problems.length,
+        },
+        groups,
+      };
     },
 
     /**

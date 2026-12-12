@@ -140,6 +140,8 @@ export const inspectionProblemSchema = z.object({
   validationNote: z.string().nullable(),
   /** Confirmado em lote, sem abrir o cartão (ADR 0019). */
   validatedInBatch: z.boolean(),
+  /** Regra objetiva confirmada pelo sistema na coleta, sem validação manual (ADR 0026). */
+  validatedAutomatically: z.boolean(),
   example: findingExampleSchema,
 });
 export type InspectionProblem = z.infer<typeof inspectionProblemSchema>;
@@ -183,6 +185,8 @@ export const inspectionFindingsSchema = z.object({
     confirmed: z.number().int(),
     falsePositive: z.number().int(),
     pending: z.number().int(),
+    /** Confirmados automaticamente (regras objetivas): ficam fora da lista a validar. */
+    automatic: z.number().int(),
   }),
   groups: z.array(
     z.object({
