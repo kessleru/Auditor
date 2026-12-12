@@ -213,6 +213,13 @@ export function MethodologyPage() {
           manual e a taxa de falso positivo relatada valem só para as demais regras.
         </p>
         <p>
+          Quando a tarefa é concluída com dificuldade ou interrompida, o auditor registra o motivo:
+          uma das heurísticas de Nielsen (as mais comuns em portais primeiro) ou um motivo de
+          conteúdo, que não é problema de usabilidade: informação ausente no portal (confirmada
+          depois pela busca do portal e por busca restrita ao domínio), link quebrado ou página fora
+          do ar, ou informação desatualizada.
+        </p>
+        <p>
           Uma tarefa-alvo é interrompida ao atingir {TASK_LIMITS.maxSeconds / 60} minutos ou{' '}
           {TASK_LIMITS.maxInteractions} interações, o que vier primeiro.
         </p>
