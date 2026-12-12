@@ -22,7 +22,72 @@ export const heuristicLabels: Record<(typeof heuristics)[number], string> = {
   H3: 'H3 — controle e liberdade',
   H4: 'H4 — consistência e padronização',
   H6: 'H6 — reconhecer em vez de lembrar',
+  H5: 'H5 — prevenção de erros',
+  H7: 'H7 — flexibilidade e eficiência',
+  H8: 'H8 — estética e design minimalista',
+  H9: 'H9 — ajudar a reconhecer e corrigir erros',
+  H10: 'H10 — ajuda e documentação',
+  ABSENT: 'Informação ausente no portal',
+  BROKEN: 'Link quebrado ou página fora do ar',
+  OUTDATED: 'Informação desatualizada',
 };
+
+/** Explicação curta e exemplo de portal para cada motivo, mostrados ao escolher. */
+export const heuristicHelp: Record<(typeof heuristics)[number], { help: string; example: string }> =
+  {
+    H1: {
+      help: 'O site não mostra onde você está nem o que aconteceu depois de um clique.',
+      example: 'Nenhum item do menu fica destacado e não há trilha "Início › Ensino › Cursos".',
+    },
+    H2: {
+      help: 'O site usa termos da instituição, não os de quem procura.',
+      example: 'O contato está em "Fale com a DICOM"; o edital, em "PROEN — Processos".',
+    },
+    H3: {
+      help: 'É difícil voltar atrás ou sair de onde você entrou.',
+      example: 'O link abre um sistema externo sem caminho de volta, ou um banner não fecha.',
+    },
+    H4: {
+      help: 'A mesma coisa tem nome, lugar ou aparência diferente em cada página.',
+      example: '"Contato" no topo e "Fale conosco" no rodapé levam a páginas diferentes.',
+    },
+    H6: {
+      help: 'O que você procura não está à vista: é preciso adivinhar ou lembrar onde fica.',
+      example: 'O horário da biblioteca só aparece num submenu de terceiro nível ou no rodapé.',
+    },
+    H5: {
+      help: 'O site deixa você errar quando poderia evitar o erro.',
+      example: 'Dois links "Inscrições" lado a lado, um deles para o edital do ano passado.',
+    },
+    H7: {
+      help: 'Não há atalho para o que é muito procurado; todo mundo faz o caminho longo.',
+      example: 'Nada de "Acesso rápido" ou busca que funcione: só menus em cascata.',
+    },
+    H8: {
+      help: 'Excesso de elementos esconde o que importa (poluição visual).',
+      example: 'Página inicial com dezenas de banners e links do mesmo tamanho, sem destaque.',
+    },
+    H9: {
+      help: 'Quando algo dá errado, o site não explica nem ajuda a seguir.',
+      example: 'A busca sem resultados só diz "0 resultados", sem sugestão nem outro caminho.',
+    },
+    H10: {
+      help: 'Falta ajuda ou orientação onde seria necessária.',
+      example: 'O edital fala em "SUAP" sem explicar o que é nem como acessar.',
+    },
+    ABSENT: {
+      help: 'A informação não existe no portal (não é problema de usabilidade). Confirme depois, fora do tempo, pela busca do portal e por site: no Google.',
+      example: 'Nenhuma página do portal informa o horário da biblioteca.',
+    },
+    BROKEN: {
+      help: 'O caminho existe, mas termina em erro: página 404, em branco ou sistema fora do ar.',
+      example: 'O menu "Biblioteca" leva a uma página "Não encontrada".',
+    },
+    OUTDATED: {
+      help: 'Você achou, mas a informação está vencida e não serve para hoje.',
+      example: 'A página de horários mostra o horário de 2019.',
+    },
+  };
 
 export const assistiveCheckTexts: Record<
   (typeof assistiveCheckKinds)[number],
