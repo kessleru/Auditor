@@ -12,6 +12,7 @@ import { fakeSite, html, links } from '../../infra/crawler/__fixtures__/site.js'
 import { discoverRoutes, type DiscoveryResult } from '../../infra/crawler/index.js';
 import { loggedInAgent } from '../../test/auth.js';
 import { createTestDatabase } from '../../test/db.js';
+import { seedInstitutionWithRoutes } from '../../test/collections.js';
 import { isTransientDiscoveryFailure, type DiscoverFn } from './discovery.service.js';
 
 const ORIGIN = 'https://www.iftm.edu.br';
@@ -762,5 +763,36 @@ describe('o que volta sozinho para a fila (ADR 0020)', () => {
     ['O portal manda a ferramenta para fora do domínio da instituição (x.com).', false],
   ])('%s → %s', (message, expected) => {
     expect(isTransientDiscoveryFailure(message)).toBe(expected);
+  });
+});
+
+describe('uma página por função', () => {
+  it('não tira em silêncio a página de outra função; explica e mantém a primeira', async () => {
+    const db = createTestDatabase();
+    seed(db);
+    const app = createApp({ db, auditor: null, discover: null });
+    const agent = await loggedInAgent(app, db);
+    const { institution, routes } = seedInstitutionWithRoutes(db, {
+      domain: 'if-x.edu.br',
+      acronym: 'IFX',
+      urls: [{ url: 'https://if-x.edu.br/estudante', functionKey: 'student_support' }],
+    });
+    const chosen = await agent
+      .patch(`/api/v1/routes/${routes[0]!.id}`)
+      .send({ status: 'confirmed', functionKey: 'accessibility_support', replaceConfirmed: true });
+    expect(chosen.status).toBe(409);
+    expect(chosen.body.error.code).toBe('ROUTE_IN_USE');
+    expect(chosen.body.error.message).toContain('Assistência estudantil');
+    const typed = await agent.post(`/api/v1/institutions/${institution.id}/routes`).send({
+      url: 'https://if-x.edu.br/estudante',
+      functionKey: 'accessibility_support',
+      replaceConfirmed: true,
+    });
+    expect(typed.body.error.code).toBe('ROUTE_IN_USE');
+    const list = await agent.get(`/api/v1/institutions/${institution.id}/routes`);
+    expect(list.body.routes[0]).toMatchObject({
+      functionKey: 'student_support',
+      status: 'confirmed',
+    });
   });
 });
