@@ -193,6 +193,16 @@ export function ValidationTab() {
                     {counts.falsePositive === 1 ? 'falso positivo' : 'falsos positivos'} ·{' '}
                     {counts.pending} {counts.pending === 1 ? 'pendente' : 'pendentes'}
                   </p>
+                  {counts.automatic > 0 ? (
+                    <p className="text-label text-text-muted">
+                      Fora desta lista:{' '}
+                      {counts.automatic === 1
+                        ? '1 problema de regra objetiva, confirmado'
+                        : `${counts.automatic} problemas de regras objetivas, confirmados`}{' '}
+                      automaticamente pelo sistema (não precisam de validação; aparecem em
+                      &ldquo;Páginas com marcações&rdquo;).
+                    </p>
+                  ) : null}
                 </div>
                 <div className="flex flex-col items-start gap-1">
                   <Choice

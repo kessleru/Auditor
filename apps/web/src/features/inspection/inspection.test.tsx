@@ -42,6 +42,7 @@ const problem = (id: number, overrides = {}) => ({
   validation: 'pending',
   validationNote: null,
   validatedInBatch: false,
+  validatedAutomatically: false,
   example: {
     findingId: id,
     pageUrl: 'https://iftm.edu.br',
@@ -53,7 +54,7 @@ const problem = (id: number, overrides = {}) => ({
   ...overrides,
 });
 const findings: InspectionFindings = {
-  counts: { problems: 2, confirmed: 1, falsePositive: 0, pending: 1 },
+  counts: { problems: 2, confirmed: 1, falsePositive: 0, pending: 1, automatic: 3 },
   groups: [
     {
       kind: 'template',
@@ -213,6 +214,10 @@ describe('portal: contexto, abas e validação (3.3)', () => {
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Regra' }), '');
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Severidade' }), '');
     expect(screen.getByText('2 problemas exibidos')).toBeTruthy();
+    // Regras objetivas confirmadas pelo sistema ficam fora da lista (ADR 0026).
+    expect(
+      screen.getByText(/3 problemas de regras objetivas, confirmados automaticamente/),
+    ).toBeTruthy();
 
     await userEvent.click(screen.getByRole('checkbox', { name: 'Mostrar só os pendentes' }));
     expect(screen.getByText('1 de 2 problemas exibidos')).toBeTruthy();

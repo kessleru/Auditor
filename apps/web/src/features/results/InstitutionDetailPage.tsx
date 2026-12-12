@@ -50,7 +50,7 @@ function Problems({ institutionId }: { institutionId: number }) {
               <EmptyState
                 headingLevel={3}
                 title="Nenhum problema confirmado"
-                description="Os achados automatizados aparecem aqui depois de confirmados na validação manual."
+                description="Os achados automatizados aparecem aqui depois de confirmados (na validação manual ou, nas regras que só conferem o código, automaticamente)."
               />
             );
           }

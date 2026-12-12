@@ -98,7 +98,8 @@ export function PublicHomePage() {
       <Note tone="surface" title="Finalidade dos dados">
         Os resultados são publicados para apoiar a correção dos portais. A conformidade considera
         apenas os critérios verificáveis de forma automatizada e não atesta conformidade integral
-        com a WCAG 2.2. Problemas contam só depois de confirmados na validação manual.{' '}
+        com a WCAG 2.2. Problemas contam só depois de confirmados: na validação manual ou, nas
+        regras que só conferem o código, automaticamente.{' '}
         <Link
           to="/metodologia"
           className="text-accent-text underline underline-offset-2 hover:decoration-2"
