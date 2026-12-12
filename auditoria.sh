@@ -10,12 +10,15 @@
 #   ./auditoria.sh atualizar  baixa a versão nova (só o que mudou), faz backup e sobe de novo
 #   ./auditoria.sh versao     mostra a versão instalada
 #   ./auditoria.sh limpar     apaga as imagens (os dados em data/ ficam)
+#   ./auditoria.sh desinstalar  apaga tudo o que o Docker baixou e montou; fica só esta pasta
 #
 # Porta: AUDITORIA_PORTA=9090 ./auditoria.sh   (padrão 8080)
 set -euo pipefail
 
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 COMPOSE_FILE="$RAIZ/docker/docker-compose.yml"
+# Imagens que o Docker baixa para montar o sistema (FROM dos Dockerfiles em docker/).
+IMAGENS_BASE=(node:22-bookworm node:22-bookworm-slim nginx:1.29-alpine)
 export AUDITORIA_PORTA="${AUDITORIA_PORTA:-8080}"
 export AUDITORIA_UID="$(id -u)" AUDITORIA_GID="$(id -g)"
 LINK="http://localhost:${AUDITORIA_PORTA}"
@@ -68,6 +71,29 @@ parar() {
     xhost "-SI:localuser:$(id -un)" >/dev/null 2>&1 || true
   fi
   info "Parado: nada do sistema está rodando. Os dados continuam em $RAIZ/data."
+}
+
+# Tira da máquina tudo o que o sistema pôs fora desta pasta: contêineres, rede, as imagens do
+# sistema, as imagens-base baixadas para montá-las e o cache de montagem do Docker. A pasta (com
+# data/ e .env) fica; o próximo ./auditoria.sh monta tudo de novo (precisa de internet).
+desinstalar() {
+  aviso "Isto apaga do Docker:"
+  printf '   - os contêineres e as imagens do sistema (auditoria-rf-api, auditoria-rf-web)\n' >&2
+  printf '   - as imagens-base baixadas para montá-las: %s\n' "${IMAGENS_BASE[*]}" >&2
+  printf '   - o cache de montagem do Docker (é compartilhado: outros projetos com Docker\n' >&2
+  printf '     também perdem o cache e só montam mais devagar na próxima vez)\n' >&2
+  printf 'Seus dados em %s/data e o .env ficam.\n' "$RAIZ" >&2
+  read -rp "Desinstalar? [s/N] " resp
+  case "${resp:-n}" in [sS]*) ;; *) info "Nada mudou."; return 0 ;; esac
+  parar
+  dc down --rmi local --remove-orphans >/dev/null 2>&1 || true
+  docker image rm auditoria-rf-api:local auditoria-rf-web:local >/dev/null 2>&1 || true
+  # Uma imagem-base em uso por outro contêiner seu não sai (o Docker recusa), e tudo bem.
+  docker image rm "${IMAGENS_BASE[@]}" >/dev/null 2>&1 || true
+  docker image prune -f >/dev/null 2>&1 || true
+  docker builder prune -af >/dev/null 2>&1 || true
+  info "Desinstalado. Na máquina ficou só esta pasta ($RAIZ)."
+  info "Para usar de novo: ./auditoria.sh (monta tudo outra vez, com internet)."
 }
 
 # Libera a tela só para programas do seu usuário (o contêiner roda com ele). Vale até sair da sessão.
@@ -287,7 +313,8 @@ case "${1:-subir}" in
     info "Backups em $RAIZ/data/backups (copie para fora desta máquina)." ;;
   atualizar) atualizar ;;
   versao | versão | --version) versao ;;
+  desinstalar | uninstall) checar_docker; desinstalar ;;
   limpar) checar_docker; dc down --rmi local; info "Imagens removidas. Os dados continuam em $RAIZ/data." ;;
-  -h | --help | ajuda) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' ;;
+  -h | --help | ajuda) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' ;;
   *) erro "Comando desconhecido: $1 (veja ./auditoria.sh ajuda)" ;;
 esac
