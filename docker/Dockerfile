@@ -46,9 +46,10 @@ COPY --from=build /app/apps/api/dist apps/api/dist
 # Pacote de demonstração (ADR 0015), se existir no repositório; vazio, o seed não importa nada.
 COPY --from=build /app/apps/api/demo apps/api/demo
 
-# Só o Chromium headless (o que o `chromium.launch()` usa) e as bibliotecas de sistema dele, na
-# versão do playwright fixada no package.json. Sem o Chromium completo, que o headless não usa.
-RUN node node_modules/playwright/cli.js install --with-deps --only-shell chromium \
+# Chromium da versão do playwright fixada no package.json, com as bibliotecas de sistema: o
+# headless (coleta) e o completo, que abre na tela para gravar as tarefas-alvo (ADR 0027). Os dois
+# são o mesmo build, então a versão do navegador registrada nas coletas não muda.
+RUN node node_modules/playwright/cli.js install --with-deps chromium \
   && rm -rf /var/lib/apt/lists/* /tmp/* \
   && chmod -R a+rX /ms-playwright
 

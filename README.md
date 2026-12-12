@@ -22,10 +22,10 @@
 ```bash
 ./auditoria.sh            # monta na 1ª vez, sobe tudo e mostra o link (http://localhost:8080)
 ./auditoria.sh auditor    # cria a conta de auditor (a senha não aparece na tela)
-./auditoria.sh parar      # para; o banco SQLite e os snapshots ficam em data/
+./auditoria.sh parar      # para e remove os contêineres (nada fica rodando); os dados ficam em data/
 ```
 
-Também: `logs`, `status`, `backup` (em `data/backups`), `versao` e `limpar` (apaga as imagens, não os dados). Outra porta: `AUDITORIA_PORTA=9090 ./auditoria.sh`. O banco nasce sozinho em `data/auditoria.sqlite` na primeira subida, já com as funções de página, as tarefas-alvo e a Rede Federal. Depois de montado, sobe sem internet.
+Com a sessão gráfica aberta, o script deixa a API abrir na sua tela o navegador que grava as tarefas-alvo (só para o seu usuário; o `parar` desfaz). Também: `logs`, `status`, `backup` (em `data/backups`), `versao` e `limpar` (apaga as imagens, não os dados). Outra porta: `AUDITORIA_PORTA=9090 ./auditoria.sh`. O banco nasce sozinho em `data/auditoria.sqlite` na primeira subida, já com as funções de página, as tarefas-alvo e a Rede Federal. Depois de montado, sobe sem internet.
 
 Pré-requisito no Linux Mint/Ubuntu: `sudo apt install docker.io docker-compose-v2` e `sudo usermod -aG docker $USER` (depois saia da sessão e entre de novo). O contêiner grava em `data/` com o seu usuário, e o site só fica acessível no próprio computador (`127.0.0.1`).
 
