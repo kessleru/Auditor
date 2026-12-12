@@ -114,6 +114,10 @@ function CheckItem({ pageId, check }: { pageId: number; check: AssistiveCheck })
               onChange={() => setSeverity('moderate')}
               label="Moderado"
             />
+            <p className="w-full text-label text-text-muted">
+              Crítico: impede, ou dificulta muito, algo importante e não há outro caminho. Moderado:
+              atrapalha, mas dá para seguir.
+            </p>
           </fieldset>
           <label className="flex flex-col gap-1.5 text-label font-medium">
             Descreva a barreira (obrigatório)
