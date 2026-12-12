@@ -37,7 +37,7 @@ export function createTaskRecordingsService(
         throw new AppError(
           409,
           'NO_DISPLAY',
-          'A gravação abre um navegador na tela do computador onde o sistema roda, e este não tem tela. Rode o sistema no seu computador ou conte à mão.',
+          'A gravação abre um navegador na sua tela, mas o sistema subiu sem acesso a ela. Rode ./auditoria.sh de novo com a sessão gráfica aberta, ou conte à mão.',
         );
       }
       await sessions.get(auditorId)?.session.stop();
@@ -48,7 +48,7 @@ export function createTaskRecordingsService(
         throw new AppError(
           503,
           'RECORDER_UNAVAILABLE',
-          `Não foi possível abrir o navegador de gravação: ${(error as Error).message.split('\n')[0]}`,
+          `Não foi possível abrir o navegador de gravação (${(error as Error).message.split('\n')[0]}). Se a sessão gráfica foi reiniciada, rode ./auditoria.sh de novo; ou conte à mão.`,
         );
       }
       sessions.set(auditorId, { taskId: input.taskId, session });
