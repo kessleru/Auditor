@@ -199,8 +199,11 @@ export function MethodologyPage() {
           Numa subamostra de portais escolhida pelo pesquisador, os achados automatizados são
           validados um a um (cada problema distinto é confirmado ou registrado como falso positivo,
           com justificativa), as tarefas-alvo são executadas com o mesmo enunciado em todos os
-          portais e cada página passa por verificação com teclado, leitor de tela, ampliação a 200%,
-          legendas e contraste.
+          portais e a página inicial de cada portal passa por verificação com teclado, leitor de
+          tela, ampliação a 200%, legendas e contraste. A verificação fica na página inicial porque
+          ela reúne o cabeçalho, o menu e o rodapé repetidos em todo o portal; barreiras do conteúdo
+          das páginas internas (formulários, documentos) ficam fora dela e são uma limitação do
+          estudo.
         </p>
         <p>
           Nas regras que só conferem o código da página (título e idioma do documento, texto
@@ -208,6 +211,13 @@ export function MethodologyPage() {
           o resultado não depende de interpretação: o sistema confirma o achado na própria coleta,
           sem validação manual, e ele fica registrado como confirmado automaticamente. A validação
           manual e a taxa de falso positivo relatada valem só para as demais regras.
+        </p>
+        <p>
+          Quando a tarefa é concluída com dificuldade ou interrompida, o auditor registra o motivo:
+          uma das heurísticas de Nielsen (as mais comuns em portais primeiro) ou um motivo de
+          conteúdo, que não é problema de usabilidade: informação ausente no portal (confirmada
+          depois pela busca do portal e por busca restrita ao domínio), link quebrado ou página fora
+          do ar, ou informação desatualizada.
         </p>
         <p>
           Uma tarefa-alvo é interrompida ao atingir {TASK_LIMITS.maxSeconds / 60} minutos ou{' '}

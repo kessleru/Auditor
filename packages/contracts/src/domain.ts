@@ -135,8 +135,12 @@ export type FindingValidation = (typeof findingValidations)[number];
 export const taskResults = ['completed', 'completed_with_difficulty', 'interrupted'] as const;
 export type TaskResult = (typeof taskResults)[number];
 
-// Heurísticas de Nielsen priorizadas (seção 3.4).
-export const heuristics = ['H1', 'H2', 'H3', 'H4', 'H6'] as const;
+// Motivo da dificuldade numa tarefa-alvo (ADR 0029): as heurísticas de Nielsen (as cinco
+// priorizadas na seção 3.4 primeiro) e motivos de conteúdo, que não são problema de usabilidade.
+export const priorityHeuristics = ['H1', 'H2', 'H3', 'H4', 'H6'] as const;
+export const otherHeuristics = ['H5', 'H7', 'H8', 'H9', 'H10'] as const;
+export const contentReasons = ['ABSENT', 'BROKEN', 'OUTDATED'] as const;
+export const heuristics = [...priorityHeuristics, ...otherHeuristics, ...contentReasons] as const;
 export type Heuristic = (typeof heuristics)[number];
 
 export const assistiveCheckKinds = [

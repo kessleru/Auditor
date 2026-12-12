@@ -65,7 +65,7 @@ export function PortalLayout() {
         : `${portal.findings.pending} ${portal.findings.pending === 1 ? 'pendente' : 'pendentes'}`,
     paginas: `${portal.pagesEvaluated} ${portal.pagesEvaluated === 1 ? 'página' : 'páginas'}`,
     tarefas: `${portal.tasks.done} de ${portal.tasks.total}`,
-    verificacao: `${portal.assistive.done} de ${portal.assistive.total} páginas`,
+    verificacao: portal.assistive.done >= portal.assistive.total ? 'concluída' : 'pendente',
   };
   const go = (e: FormEvent) => {
     e.preventDefault();

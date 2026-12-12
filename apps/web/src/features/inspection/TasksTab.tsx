@@ -1,7 +1,10 @@
 import {
   type Heuristic,
+  contentReasons,
+  heuristicHelp,
   heuristicLabels,
-  heuristics,
+  otherHeuristics,
+  priorityHeuristics,
   type Severity,
   TASK_LIMITS,
   type TaskResult,
@@ -392,19 +395,43 @@ function TaskForm({
 
         {needsHeuristic ? (
           <section className="flex flex-col gap-4 p-5">
-            <fieldset aria-labelledby={ids.heuristic} className="flex flex-col gap-1">
+            <fieldset aria-labelledby={ids.heuristic} className="flex flex-col gap-4">
               <legend id={ids.heuristic} className="mb-2 text-card text-text">
-                Heurística violada
+                Motivo da dificuldade
               </legend>
-              {heuristics.map((h) => (
-                <Choice
-                  key={h}
-                  type="radio"
-                  name={`heuristica-${item.task.id}`}
-                  checked={heuristic === h}
-                  onChange={() => setHeuristic(h)}
-                  label={heuristicLabels[h]}
-                />
+              {(
+                [
+                  ['Heurísticas mais comuns em portais', priorityHeuristics],
+                  ['Outras heurísticas de Nielsen', otherHeuristics],
+                  ['Não é problema de usabilidade: é o conteúdo', contentReasons],
+                ] as const
+              ).map(([title, group]) => (
+                <div key={title} className="flex flex-col gap-2">
+                  <p className="text-label font-medium text-text-muted">{title}</p>
+                  {group.map((h) => (
+                    <Choice
+                      key={h}
+                      type="radio"
+                      className="items-start"
+                      name={`heuristica-${item.task.id}`}
+                      checked={heuristic === h}
+                      onChange={() => setHeuristic(h)}
+                      label={
+                        <span className="flex flex-col">
+                          <span>{heuristicLabels[h]}</span>
+                          <span className="text-label text-text-muted">
+                            {heuristicHelp[h].help}
+                          </span>
+                          {heuristic === h ? (
+                            <span className="text-label text-text">
+                              Ex.: {heuristicHelp[h].example}
+                            </span>
+                          ) : null}
+                        </span>
+                      }
+                    />
+                  ))}
+                </div>
               ))}
             </fieldset>
             <fieldset aria-labelledby={ids.severity} className="flex flex-col gap-1">

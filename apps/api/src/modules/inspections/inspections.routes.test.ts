@@ -150,7 +150,7 @@ describe('subamostra (tela 3.0)', () => {
       pagesEvaluated: 2,
       findings: { problems: 2, pending: 2, confirmed: 0, falsePositive: 0 },
       tasks: { done: 0, total: 2 },
-      assistive: { done: 0, total: 2 },
+      assistive: { done: 0, total: 1 },
       status: 'not_started',
     });
   });
@@ -495,11 +495,12 @@ describe('tarefas-alvo (tela 3.1)', () => {
 });
 
 describe('verificação assistiva (tela 3.2) e situação do portal', () => {
-  it('cinco verificações por página; barreira exige severidade e descrição; portal concluído', async () => {
+  it('cinco verificações só na página inicial; barreira exige severidade e descrição; portal concluído', async () => {
     await selectSample([ifa.institution.id]);
     const url = `/api/v1/collections/${collectionId}/institutions/${ifa.institution.id}/assistive-checks`;
     const { pages: list } = portalAssistiveSchema.parse((await agent.get(url)).body);
-    expect(list).toHaveLength(2);
+    // Só a página inicial (ADR 0028).
+    expect(list.map((p) => p.id)).toEqual([pages[0]!.id]);
     expect(list[0]!.checks.map((c) => [c.kind, c.state])).toEqual([
       ['keyboard', 'pending'],
       ['screen_reader', 'pending'],
@@ -520,6 +521,10 @@ describe('verificação assistiva (tela 3.2) e situação do portal', () => {
       (await agent.put(`/api/v1/assistive-checks/${pages[2]!.id}/keyboard`).send({ state: 'pass' }))
         .status,
     ).toBe(404);
+    const other = await agent
+      .put(`/api/v1/assistive-checks/${pages[1]!.id}/keyboard`)
+      .send({ state: 'pass' });
+    expect(other.body.error.code).toBe('NOT_ASSISTIVE_PAGE');
 
     // Completa tudo: validações, tarefas e verificações.
     const { groups } = inspectionFindingsSchema.parse(
@@ -552,7 +557,7 @@ describe('verificação assistiva (tela 3.2) e situação do portal', () => {
         path: [],
       });
     }
-    for (const page of pages.slice(0, 2)) {
+    for (const page of pages.slice(0, 1)) {
       for (const kind of ['keyboard', 'screen_reader', 'zoom_200', 'captions', 'contrast']) {
         await agent
           .put(`/api/v1/assistive-checks/${page.id}/${kind}`)
@@ -562,7 +567,7 @@ describe('verificação assistiva (tela 3.2) e situação do portal', () => {
     expect((await summary()).sample[0]).toMatchObject({
       findings: { pending: 0 },
       tasks: { done: 2, total: 2 },
-      assistive: { done: 2, total: 2 },
+      assistive: { done: 1, total: 1 },
       status: 'done',
     });
   });

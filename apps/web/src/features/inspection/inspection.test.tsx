@@ -348,8 +348,11 @@ describe('tarefas-alvo (3.1)', () => {
     expect((submit as HTMLButtonElement).disabled).toBe(true);
 
     await userEvent.click(
-      screen.getByRole('radio', { name: 'H2 — correspondência com o mundo real' }),
+      screen.getByRole('radio', { name: /^H2 — correspondência com o mundo real/ }),
     );
+    // A opção escolhida mostra um exemplo; ausência de conteúdo não é heurística (ADR 0029).
+    expect(screen.getByText(/^Ex\.: O contato está em/)).toBeTruthy();
+    expect(screen.getByRole('radio', { name: /^Informação ausente no portal/ })).toBeTruthy();
     await userEvent.click(screen.getByRole('radio', { name: 'Moderado' }));
     await userEvent.type(screen.getByLabelText(/Observação do avaliador/), 'Contato só no rodapé.');
     // Profundidade fora do que a API aceita (inteiro de 0 a 50) é ajustada no campo.
