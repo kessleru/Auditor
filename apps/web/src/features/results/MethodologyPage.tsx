@@ -199,8 +199,11 @@ export function MethodologyPage() {
           Numa subamostra de portais escolhida pelo pesquisador, os achados automatizados são
           validados um a um (cada problema distinto é confirmado ou registrado como falso positivo,
           com justificativa), as tarefas-alvo são executadas com o mesmo enunciado em todos os
-          portais e cada página passa por verificação com teclado, leitor de tela, ampliação a 200%,
-          legendas e contraste.
+          portais e a página inicial de cada portal passa por verificação com teclado, leitor de
+          tela, ampliação a 200%, legendas e contraste. A verificação fica na página inicial porque
+          ela reúne o cabeçalho, o menu e o rodapé repetidos em todo o portal; barreiras do conteúdo
+          das páginas internas (formulários, documentos) ficam fora dela e são uma limitação do
+          estudo.
         </p>
         <p>
           Nas regras que só conferem o código da página (título e idioma do documento, texto

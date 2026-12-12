@@ -161,7 +161,12 @@ export function InspectionCollectionPage() {
                   {
                     key: 'assistive',
                     header: 'Verificação assistiva',
-                    cell: (r) => `${r.assistive.done} de ${r.assistive.total} páginas`,
+                    cell: (r) =>
+                      r.assistive.done >= r.assistive.total ? (
+                        <Badge variant="good">Concluída</Badge>
+                      ) : (
+                        <Badge variant="neutral">Pendente</Badge>
+                      ),
                   },
                   {
                     key: 'status',
