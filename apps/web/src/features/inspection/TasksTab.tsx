@@ -7,12 +7,17 @@ import {
   type TaskResult,
 } from '@auditoria-rf/contracts';
 import { Pause, Play, Plus, RotateCcw } from 'lucide-react';
-import { type FormEvent, useId, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { useOutletContext, useSearchParams } from 'react-router';
 import { Badge, Button, Choice, cn, EmptyState, TextField } from '../../components/ui';
 import { ApiError } from '../../lib/api';
 import { QueryState } from '../results/QueryState';
-import { usePortalTasks, useSaveTaskInspection } from './api';
+import {
+  usePortalTasks,
+  useSaveTaskInspection,
+  useTaskRecording,
+  useTaskRecordingActions,
+} from './api';
 import type { PortalContext } from './context';
 import { useStopwatch } from './useStopwatch';
 
@@ -64,6 +69,33 @@ function TaskForm({
 
   const needsHeuristic = result !== null && result !== 'completed';
 
+  // Gravação automática (ADR 0027): o navegador do sistema conta tudo e a tela acompanha.
+  const recording = useTaskRecording();
+  const recorder = useTaskRecordingActions();
+  const rec = recording.data?.taskId === item.task.id ? recording.data : null;
+  const recordingLive = rec?.running === true;
+  // Ao terminar (Cheguei, Desisti, limite ou janela fechada), os números da gravação ficam na tela.
+  const [ended, setEnded] = useState<typeof rec>(null);
+  if (rec && !rec.running && rec !== ended) {
+    setEnded(rec);
+    setInteractions(rec.interactions);
+    setDepthText(String(rec.depth));
+    setPath(rec.path.map((p) => (p.title || p.url).slice(0, 200)));
+    stopwatch.set(rec.seconds);
+    if (rec.endedReason === 'limit') setResult('interrupted');
+  }
+  const { mutate: discardRecording } = recorder.discard;
+  useEffect(() => {
+    if (rec && !rec.running) discardRecording();
+  }, [rec, discardRecording]);
+  const live = recordingLive ? rec : null;
+  const startRecording = () =>
+    recorder.start.mutate(
+      { collectionId, institutionId, taskId: item.task.id },
+      { onSuccess: () => setBriefing(false) },
+    );
+  const currentPage = rec?.path.at(-1);
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!result) return;
@@ -111,13 +143,12 @@ function TaskForm({
             Como fazer
           </p>
           <ol className="list-decimal space-y-1 pl-5 text-body text-text">
-            <li>O portal abre na página inicial, numa janela ao lado, e o tempo começa.</li>
+            <li>Um navegador do sistema abre o portal na página inicial e começa a contar.</li>
             <li>
-              Aperte <strong className="font-medium">+1 clique</strong> a cada link ou menu
-              escolhido.
+              Faça a tarefa nele. Cliques, tempo, caminho e profundidade são anotados sozinhos.
             </li>
             <li>
-              Pare ao chegar
+              Ao chegar
               {item.targetUrl && item.targetUrl.replace(/\/$/, '') !== home ? (
                 <>
                   {' '}
@@ -126,12 +157,27 @@ function TaskForm({
                 </>
               ) : (
                 ' ao objetivo'
-              )}{' '}
-              ou no limite; marque o resultado e salve.
+              )}
+              , aperte <strong className="font-medium">Cheguei</strong>; no limite, ele para
+              sozinho.
             </li>
           </ol>
+          {recorder.start.error ? (
+            <p role="alert" className="text-body text-critical-text">
+              {recorder.start.error.message}
+            </p>
+          ) : null}
           <div className="flex flex-wrap gap-2">
             <Button
+              className="min-h-9 px-3"
+              disabled={recorder.start.isPending}
+              onClick={startRecording}
+            >
+              <Play aria-hidden="true" size={16} strokeWidth={1.75} />{' '}
+              {recorder.start.isPending ? 'Abrindo o navegador…' : 'Começar gravando'}
+            </Button>
+            <Button
+              variant="secondary"
               className="min-h-9 px-3"
               onClick={() => {
                 window.open(home, 'auditoria-rf-portal');
@@ -139,25 +185,54 @@ function TaskForm({
                 stopwatch.start();
               }}
             >
-              <Play aria-hidden="true" size={16} strokeWidth={1.75} /> Abrir o portal e começar
+              Contar à mão
             </Button>
             <Button variant="secondary" className="min-h-9 px-3" onClick={() => setBriefing(false)}>
               Agora não
             </Button>
           </div>
         </div>
+        {recordingLive ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-accent bg-accent-soft p-4">
+            <p className="flex flex-col text-body text-text">
+              <span className="font-medium">Gravando no navegador do sistema</span>
+              <span className="text-label break-all text-text-muted">
+                {currentPage ? currentPage.title || currentPage.url : 'Abrindo a página inicial…'}
+              </span>
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                className="min-h-9 px-3"
+                disabled={recorder.stop.isPending}
+                onClick={() => recorder.stop.mutate()}
+              >
+                Cheguei
+              </Button>
+              <Button
+                variant="secondary"
+                className="min-h-9 px-3"
+                disabled={recorder.stop.isPending}
+                onClick={() =>
+                  recorder.stop.mutate(undefined, { onSuccess: () => setResult('interrupted') })
+                }
+              >
+                Desisti
+              </Button>
+            </div>
+          </div>
+        ) : null}
         <div className="grid gap-4 sm:grid-cols-3">
           <div className="flex flex-col gap-2 rounded-lg bg-muted p-4">
             <p className="text-label text-text-muted">Tempo decorrido</p>
             <p className="text-metric" aria-live="off">
-              {clock(seconds)}
+              {clock(live ? live.seconds : seconds)}
               <span className="text-body text-text-muted"> de {clock(TASK_LIMITS.maxSeconds)}</span>
             </p>
             <div className="flex gap-2">
               <Button
                 variant="secondary"
                 className="min-h-9 px-3"
-                disabled={!running && limitReached}
+                disabled={recordingLive || (!running && limitReached)}
                 onClick={() => {
                   if (running) return stopwatch.pause();
                   // Primeira vez: antes do cronômetro, o resumo do que fazer.
@@ -180,6 +255,7 @@ function TaskForm({
                 variant="secondary"
                 className="min-h-9 px-3"
                 aria-label="Zerar cronômetro"
+                disabled={recordingLive}
                 onClick={stopwatch.reset}
               >
                 <RotateCcw aria-hidden="true" size={16} strokeWidth={1.75} /> Zerar
@@ -189,7 +265,7 @@ function TaskForm({
           <div className="flex flex-col gap-2 rounded-lg bg-muted p-4">
             <p className="text-label text-text-muted">Interações</p>
             <p className="text-metric">
-              {interactions}
+              {live ? live.interactions : interactions}
               <span className="text-body text-text-muted"> de {TASK_LIMITS.maxInteractions}</span>
             </p>
             <div className="flex gap-2">
@@ -197,7 +273,7 @@ function TaskForm({
                 variant="secondary"
                 className="min-h-9 px-3"
                 aria-label="Registrar uma interação"
-                disabled={interactionsReached}
+                disabled={recordingLive || interactionsReached}
                 onClick={() => {
                   const next = Math.min(TASK_LIMITS.maxInteractions, interactions + 1);
                   setInteractions(next);
@@ -211,7 +287,7 @@ function TaskForm({
                 variant="secondary"
                 className="min-h-9 px-3"
                 aria-label="Desfazer uma interação"
-                disabled={interactions === 0}
+                disabled={recordingLive || interactions === 0}
                 onClick={() => setInteractions((n) => Math.max(0, n - 1))}
               >
                 −1
@@ -225,7 +301,8 @@ function TaskForm({
               min={0}
               max={50}
               step={1}
-              value={depthText}
+              value={live ? String(live.depth) : depthText}
+              disabled={recordingLive}
               onChange={(e) => setDepthText(e.target.value)}
               onBlur={() => setDepthText(String(depth))}
             />
@@ -247,7 +324,13 @@ function TaskForm({
       <div className="flex flex-col divide-y divide-border rounded-lg bg-surface shadow-card">
         <section className="flex flex-col gap-3 p-5">
           <h3 className="text-card text-text">Caminho percorrido</h3>
-          {path.length > 0 ? (
+          {live ? (
+            <ol className="list-decimal space-y-1 pl-6 font-mono text-code">
+              {live.path.map((p, i) => (
+                <li key={`${i}-${p.url}`}>{p.title || p.url}</li>
+              ))}
+            </ol>
+          ) : path.length > 0 ? (
             <ol className="list-decimal space-y-1 pl-6 font-mono text-code">
               {path.map((p, i) => (
                 <li key={`${i}-${p}`}>
