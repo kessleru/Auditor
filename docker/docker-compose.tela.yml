@@ -1,0 +1,11 @@
+# Acrescentado pelo auditoria.sh quando há tela (sessão gráfica X11, ou Wayland com XWayland):
+# deixa a API abrir a janela do navegador que grava as tarefas-alvo (ADR 0027) na tela de quem
+# usa. O contêiner já roda com o seu usuário, e o acesso à tela vale só para ele.
+services:
+  api:
+    environment:
+      DISPLAY: ${AUDITORIA_DISPLAY}
+      XAUTHORITY: /tmp/.Xauthority
+    volumes:
+      - /tmp/.X11-unix:/tmp/.X11-unix:ro
+      - ${AUDITORIA_XAUTHORITY:-/dev/null}:/tmp/.Xauthority:ro

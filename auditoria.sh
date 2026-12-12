@@ -2,7 +2,7 @@
 # Auditoria RF no Linux: sobe tudo pelo Docker e mostra o link. Sem executável.
 #
 #   ./auditoria.sh            sobe (monta as imagens na 1ª vez) e mostra o link
-#   ./auditoria.sh parar      para tudo (os dados ficam em data/)
+#   ./auditoria.sh parar      para e remove os contêineres (nada fica rodando; dados em data/)
 #   ./auditoria.sh auditor    cria a conta de auditor (pede e-mail, nome e senha)
 #   ./auditoria.sh logs       acompanha os logs (Ctrl+C sai)
 #   ./auditoria.sh status     mostra se está rodando
@@ -36,11 +36,46 @@ versao_codigo() { git -C "$RAIZ" log -1 --format='%h de %cd' --date=format:'%d/%
 versao_imagem() {
   docker image inspect auditoria-rf-web:local --format '{{index .Config.Labels "auditoria.versao"}}' 2>/dev/null || true
 }
+# Tela local para o navegador que grava as tarefas-alvo (ADR 0027). Só DISPLAY local (":0"),
+# nunca um repassado por SSH; sem tela, o sistema sobe igual e a contagem fica à mão.
+tela_local() {
+  case "${DISPLAY:-}" in
+    :[0-9]*) [ -S "/tmp/.X11-unix/X${DISPLAY#:}" ] || [ -S "/tmp/.X11-unix/X$(echo "${DISPLAY#:}" | cut -d. -f1)" ] ;;
+    *) return 1 ;;
+  esac
+}
+
 dc() {
   # Versão do código na hora do build, para o rodapé da plataforma.
   AUDITORIA_VERSAO="$(versao_codigo)"
   export AUDITORIA_VERSAO
-  docker compose -f "$COMPOSE_FILE" "$@"
+  local arquivos=(-f "$COMPOSE_FILE")
+  if tela_local; then
+    AUDITORIA_DISPLAY="$DISPLAY"
+    AUDITORIA_XAUTHORITY="${XAUTHORITY:-$HOME/.Xauthority}"
+    [ -f "$AUDITORIA_XAUTHORITY" ] || AUDITORIA_XAUTHORITY=/dev/null
+    export AUDITORIA_DISPLAY AUDITORIA_XAUTHORITY
+    arquivos+=(-f "$RAIZ/docker/docker-compose.tela.yml")
+  fi
+  docker compose "${arquivos[@]}" "$@"
+}
+
+# Para tudo: remove os contêineres e a rede (nada fica rodando nem volta sozinho ao ligar o
+# computador) e devolve a permissão de tela. Ficam só as imagens montadas e os dados em data/.
+parar() {
+  dc down --remove-orphans
+  if tela_local && command -v xhost >/dev/null 2>&1; then
+    xhost "-SI:localuser:$(id -un)" >/dev/null 2>&1 || true
+  fi
+  info "Parado: nada do sistema está rodando. Os dados continuam em $RAIZ/data."
+}
+
+# Libera a tela só para programas do seu usuário (o contêiner roda com ele). Vale até sair da sessão.
+liberar_tela() {
+  tela_local || return 0
+  if command -v xhost >/dev/null 2>&1; then
+    xhost "+SI:localuser:$(id -un)" >/dev/null 2>&1 || true
+  fi
 }
 
 checar_docker() {
@@ -201,6 +236,7 @@ Desfaça com: git -C \"$RAIZ\" checkout -- .   (descarta essas alterações)"
   fi
 
   preparar
+  liberar_tela
   info "Montando a versão nova (só as partes que mudaram)..."
   dc build --pull
   dc up -d
@@ -220,6 +256,7 @@ subir() {
     info "Primeira execução: montando as imagens (alguns minutos, só desta vez)."
     dc build
   fi
+  liberar_tela
   dc up -d
   esperar_pronto
   checar_atualizacao
@@ -241,7 +278,7 @@ subir() {
 
 case "${1:-subir}" in
   subir | up | start) subir ;;
-  parar | down | stop) checar_docker; dc stop; info "Parado. Os dados continuam em $RAIZ/data." ;;
+  parar | down | stop) checar_docker; parar ;;
   auditor) checar_docker; dc ps --status running api | grep -q api || erro "Suba primeiro: ./auditoria.sh"; criar_auditor ;;
   logs) checar_docker; dc logs -f --tail 100 ;;
   status) checar_docker; dc ps; curl -fsS "$LINK/api/v1/health" >/dev/null 2>&1 && info "No ar em $LINK" || aviso "Fora do ar." ;;
