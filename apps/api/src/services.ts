@@ -37,6 +37,11 @@ import {
 import { createDiscoveryRunsRepository } from './modules/routes-discovery/discovery-runs.repository.js';
 import { createRoutesRepository } from './modules/routes-discovery/routes.repository.js';
 import { createRoutesService } from './modules/routes-discovery/routes.service.js';
+import {
+  createTaskRecordingsService,
+  hasDisplay,
+  type TaskRecordingsDeps,
+} from './modules/task-recordings/task-recordings.service.js';
 
 export interface ServiceOptions {
   clock?: () => Date;
@@ -50,6 +55,8 @@ export interface ServiceOptions {
   discoveryConcurrency?: number;
   /** Esperas das novas tentativas automáticas de página, em ms. Padrão: do env (ADR 0020). */
   pageRetryDelaysMs?: readonly number[];
+  /** Gravação das tarefas-alvo (ADR 0027). Padrão: Chromium visível, se houver tela. */
+  recorder?: TaskRecordingsDeps;
 }
 
 /** User-agent da ferramenta: contato do .env ou, sem ele, o e-mail do primeiro auditor. */
@@ -151,6 +158,13 @@ export function createServices(db: DB, options: ServiceOptions = {}) {
     ...timing,
     storage,
   });
+  const taskRecordings = createTaskRecordingsService(
+    inspections,
+    options.recorder ?? {
+      launch: async () => (await import('playwright')).chromium.launch({ headless: false }),
+      hasDisplay,
+    },
+  );
   const results = createResultsService(
     createPublicReportsService(reportsRepository, { contactEmail: null, problems: 'valid' }),
     inspections,
@@ -174,6 +188,7 @@ export function createServices(db: DB, options: ServiceOptions = {}) {
     reports,
     publicReports,
     inspections,
+    taskRecordings,
     results,
     exporter,
     indicators,

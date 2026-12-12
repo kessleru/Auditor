@@ -567,3 +567,67 @@ describe('verificação assistiva (tela 3.2) e situação do portal', () => {
     });
   });
 });
+
+describe('gravação da tarefa-alvo (ADR 0027)', () => {
+  it('sem tela, recusa com NO_DISPLAY; com tela, abre na página inicial e devolve o estado', async () => {
+    await selectSample([ifa.institution.id]);
+    const url = `/api/v1/collections/${collectionId}/institutions/${ifa.institution.id}/tasks`;
+    const { tasks } = portalTasksSchema.parse((await agent.get(url)).body);
+    const body = { collectionId, institutionId: ifa.institution.id, taskId: tasks[0]!.task.id };
+
+    const headless = createApp({
+      db,
+      auditor: null,
+      discover: null,
+      recorder: {
+        hasDisplay: () => false,
+        launch: () => Promise.reject(new Error('não deveria abrir')),
+      },
+    });
+    const noDisplay = await (
+      await loggedInAgent(headless, db)
+    )
+      .post('/api/v1/task-recordings')
+      .send(body)
+      .expect(409);
+    expect(noDisplay.body.error.code).toBe('NO_DISPLAY');
+
+    const opened: string[] = [];
+    const recApp = createApp({
+      db,
+      auditor: null,
+      discover: null,
+      recorder: {
+        hasDisplay: () => true,
+        launch: async () => {
+          const { chromium } = await import('playwright');
+          const browser = await chromium.launch();
+          browser.on('disconnected', () => opened.push('closed'));
+          // Sem rede nos testes: a página inicial responde aqui mesmo.
+          const newContext = browser.newContext.bind(browser);
+          browser.newContext = async (options) => {
+            const context = await newContext(options);
+            await context.route('**/*', (route) => {
+              opened.push(route.request().url());
+              return route.fulfill({ contentType: 'text/html', body: '<title>Início</title>' });
+            });
+            return context;
+          };
+          return browser;
+        },
+      },
+    });
+    const recAgent = await loggedInAgent(recApp, db);
+    const started = await recAgent.post('/api/v1/task-recordings').send(body).expect(201);
+    expect(started.body.recording).toMatchObject({ taskId: body.taskId, running: true });
+    expect(opened[0]).toBe('https://if-a.edu.br/');
+
+    const current = await recAgent.get('/api/v1/task-recordings/current').expect(200);
+    expect(current.body.recording.path[0].url).toBe('https://if-a.edu.br/');
+    const stopped = await recAgent.post('/api/v1/task-recordings/current/stop').expect(200);
+    expect(stopped.body.recording).toMatchObject({ running: false, endedReason: 'stopped' });
+    expect(opened).toContain('closed');
+    await recAgent.delete('/api/v1/task-recordings/current').expect(204);
+    expect((await recAgent.get('/api/v1/task-recordings/current')).body.recording).toBeNull();
+  });
+});
