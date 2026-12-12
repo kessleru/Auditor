@@ -120,6 +120,17 @@ export function createInspectionsService(
 
   const tasksFor = (scope: CollectionScope) => repo.activeTasks(scope.functions);
 
+  /**
+   * Página da verificação assistiva (ADR 0028): só a inicial, onde estão o cabeçalho, o menu e o
+   * rodapé de todo o portal. Sem a inicial avaliada, a primeira página avaliada. Registros feitos
+   * antes em outras páginas ficam no banco, fora das contagens.
+   */
+  const assistivePages = <P extends { status: string; functionKey: string | null }>(pages: P[]) => {
+    const done = pages.filter((p) => p.status === 'done');
+    const page = done.find((p) => p.functionKey === 'home') ?? done[0];
+    return page ? [page] : [];
+  };
+
   const portalOf = (
     collectionId: number,
     scope: CollectionScope,
@@ -130,8 +141,9 @@ export function createInspectionsService(
     const tasks = tasksFor(scope);
     const inspections = repo.taskInspectionsOf(collectionId, institution.id);
     const tasksDone = tasks.filter((t) => inspections.some((i) => i.taskId === t.id)).length;
-    const checks = repo.assistiveChecksOf(pages.map((p) => p.id));
-    const pagesDone = pages.filter((page) =>
+    const assistivePagesOf = assistivePages(pages);
+    const checks = repo.assistiveChecksOf(assistivePagesOf.map((p) => p.id));
+    const pagesDone = assistivePagesOf.filter((page) =>
       assistiveCheckKinds.every((kind) =>
         checks.some(
           (c) => c.collectionPageId === page.id && c.kind === kind && c.state !== 'pending',
@@ -140,7 +152,8 @@ export function createInspectionsService(
     ).length;
 
     const started = findings.pending < findings.problems || tasksDone > 0 || checks.length > 0;
-    const done = findings.pending === 0 && tasksDone === tasks.length && pagesDone === pages.length;
+    const done =
+      findings.pending === 0 && tasksDone === tasks.length && pagesDone === assistivePagesOf.length;
     return {
       institutionId: institution.id,
       acronym: institution.acronym,
@@ -149,7 +162,7 @@ export function createInspectionsService(
       pagesEvaluated: pages.length,
       findings,
       tasks: { done: tasksDone, total: tasks.length },
-      assistive: { done: pagesDone, total: pages.length },
+      assistive: { done: pagesDone, total: assistivePagesOf.length },
       status: done ? 'done' : started ? 'in_progress' : 'not_started',
     };
   };
@@ -194,7 +207,7 @@ export function createInspectionsService(
             note: inspection.note,
           };
         });
-      const pages = repo.pagesOf(collectionId, institutionId);
+      const pages = assistivePages(repo.pagesOf(collectionId, institutionId));
       const barriers = repo
         .assistiveChecksOf(pages.map((p) => p.id))
         .filter((c) => c.state === 'barrier')
@@ -475,7 +488,7 @@ export function createInspectionsService(
     assistive(collectionId: number, institutionId: number) {
       finishedCollection(collectionId);
       requireInSample(collectionId, institutionId);
-      const pages = repo.pagesOf(collectionId, institutionId).filter((p) => p.status === 'done');
+      const pages = assistivePages(repo.pagesOf(collectionId, institutionId));
       const checks = repo.assistiveChecksOf(pages.map((p) => p.id));
       return pages.map((page) => ({
         id: page.id,
@@ -504,6 +517,14 @@ export function createInspectionsService(
         throw new NotFoundError('Página avaliada não encontrada.');
       finishedCollection(page.collectionId);
       requireInSample(page.collectionId, page.institutionId);
+      const target = assistivePages(repo.pagesOf(page.collectionId, page.institutionId))[0];
+      if (target?.id !== pageId) {
+        throw new AppError(
+          409,
+          'NOT_ASSISTIVE_PAGE',
+          'A verificação assistiva é feita só na página inicial do portal.',
+        );
+      }
       const barrier = input.state === 'barrier';
       const saved = repo.upsertAssistiveCheck({
         collectionPageId: pageId,
