@@ -230,6 +230,19 @@ export function MethodologyPage() {
           clicar em área vazia não contam); o caminho (as páginas visitadas, na ordem); e a
           profundidade (os níveis do início até a página final, sem contar idas e voltas).
         </p>
+        <p>
+          A severidade tem dois níveis. Nos achados automáticos, ela vem da escala do axe-core:{' '}
+          <em>critical</em> e <em>serious</em> viram{' '}
+          <strong className="font-medium">Crítico</strong>; <em>moderate</em> e <em>minor</em> viram{' '}
+          <strong className="font-medium">Moderado</strong>. Nas barreiras e tarefas registradas
+          pelo auditor, a mesma régua é aplicada pelo impacto:{' '}
+          <strong className="font-medium">Crítico</strong> quando a pessoa não consegue, ou consegue
+          com muita dificuldade, fazer algo importante na página e não há outro caminho (por
+          exemplo, o link do edital é uma imagem sem nome e o leitor de tela diz só
+          &ldquo;link&rdquo;); <strong className="font-medium">Moderado</strong> quando atrapalha,
+          mas a pessoa consegue seguir (por exemplo, a foto de uma notícia sem nome ao lado do
+          título, que leva ao mesmo lugar).
+        </p>
       </Section>
 
       <Section id="falhas" title="Portais que falharam">
