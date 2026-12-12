@@ -452,6 +452,10 @@ function TaskForm({
                 onChange={() => setSeverity('moderate')}
                 label="Moderado"
               />
+              <p className="w-full text-label text-text-muted">
+                Crítico: impede, ou dificulta muito, algo importante e não há outro caminho.
+                Moderado: atrapalha, mas dá para seguir.
+              </p>
             </fieldset>
           </section>
         ) : null}
