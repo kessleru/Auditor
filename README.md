@@ -49,6 +49,10 @@ Na primeira execução ele cria o `.env` a partir do `.env.example` — o `.env`
 
 Único pré-requisito: [Docker Desktop](https://www.docker.com/products/docker-desktop/). Para recompilar o launcher, `powershell -ExecutionPolicy Bypass -File launcher\build.ps1`; ele usa o compilador C# que já vem no Windows, sem instalar nada.
 
+### Windows pela linha de comando
+
+O `auditoria.cmd` faz no Windows o mesmo que o `auditoria.sh` no Linux (Docker Desktop com WSL2): `.\auditoria.cmd` sobe e abre o navegador; `parar`, `auditor`, `logs`, `status`, `backup`, `atualizar`, `versao`, `limpar`, `desinstalar` e `ajuda` funcionam igual. Ele chama o `auditoria.ps1` liberando scripts só naquela execução. Para `atualizar` é preciso o Git (`winget install Git.Git`); uma pasta copiada sem o `.git` vira clone na primeira atualização. No Windows a gravação automática das tarefas-alvo não abre janela: a contagem de cliques fica à mão.
+
 ## Rodando em 3 comandos
 
 Precisa de [Node 22 LTS](https://nodejs.org/) (há um `.nvmrc`) e do Chromium do Playwright.
